@@ -408,7 +408,7 @@ async function main() {
     if (key === 'ppt/media/image2.png' || key === 'ppt/media/image3.jpeg') zip.remove(key);
   }
 
-  // Define all 22 slides in logical FYP defense flow
+  // Define all 22 slides presenting CollabIDE as ONE unified product
   const slideDefs = [
     // 1. Cover Slide (exact Slide 1 clone)
     {
@@ -420,15 +420,14 @@ async function main() {
     {
       layout: '../slideLayouts/slideLayout2.xml',
       xml: buildContentSlideXml('Table of Contents', [
-        { runs: [{ text: 'Introduction, Background & Competitor Comparison' }], numbered: true, sz: 22, spcAft: 7 },
-        { runs: [{ text: 'Problem Statement & Target Stakeholders' }], numbered: true, sz: 22, spcAft: 7 },
-        { runs: [{ text: 'Proposed Solution, Tech Stack & SDG Mapping' }], numbered: true, sz: 22, spcAft: 7 },
-        { runs: [{ text: 'Project Scope — Phase 1 SRS v1.2 & Phase 2 SRS v2.0' }], numbered: true, sz: 22, spcAft: 7 },
-        { runs: [{ text: 'Work Completed Until Now (Full Team GitHub Progress)' }], numbered: true, sz: 22, spcAft: 7 },
-        { runs: [{ text: 'Phase 2 Enterprise Scale Strategy (Dual-Profile 100k Architecture)' }], numbered: true, sz: 22, spcAft: 7 },
-        { runs: [{ text: 'Exhaustive UML Diagrams (Use Case, Architecture, Class & Sequences)' }], numbered: true, sz: 22, spcAft: 7 },
-        { runs: [{ text: 'Scrumban Breakdown (Epics, User Stories, Tasks & Jira Excel)' }], numbered: true, sz: 22, spcAft: 7 },
-        { runs: [{ text: 'Verification, Automated Test Suites & References' }], numbered: true, sz: 22, spcAft: 7 },
+        { runs: [{ text: 'Introduction, Background & Competitor Comparison' }], numbered: true, sz: 22, spcAft: 8 },
+        { runs: [{ text: 'Problem Statement & Target Stakeholders' }], numbered: true, sz: 22, spcAft: 8 },
+        { runs: [{ text: 'Proposed Solution, Unified Tech Stack & SDG Mapping' }], numbered: true, sz: 22, spcAft: 8 },
+        { runs: [{ text: 'Project Scope, Out of Scope & Risk Mitigations' }], numbered: true, sz: 22, spcAft: 8 },
+        { runs: [{ text: 'Work Completed Until Now & Team Contributions' }], numbered: true, sz: 22, spcAft: 8 },
+        { runs: [{ text: 'Exhaustive UML Diagrams (Use Case, Architecture, Class & Sequences)' }], numbered: true, sz: 22, spcAft: 8 },
+        { runs: [{ text: 'Scrumban Breakdown (Epics, User Stories, Tasks & Jira Excel)' }], numbered: true, sz: 22, spcAft: 8 },
+        { runs: [{ text: 'Verification, Automated Test Suites & References' }], numbered: true, sz: 22, spcAft: 8 },
       ]),
     },
 
@@ -436,11 +435,11 @@ async function main() {
     {
       layout: '../slideLayouts/slideLayout2.xml',
       xml: buildContentSlideXml('Introduction', [
-        plainP('CollabIDE is a zero-install, browser-based collaborative coding platform unifying real-time CRDT editing, dynamic Room Leader access control, native WebRTC voice, and sandboxed code execution:', 21, 4),
-        bulletP('Conflict-Free Real-Time Sync: ', 'Yjs CRDT + Monaco Editor guarantee eventual consistency across simultaneous multi-file edits.', 20),
-        bulletP('Dynamic Room Leader RBAC: ', 'Instructors and Owners grant/revoke Editor permissions and voice controls live without reconnects.', 20),
-        bulletP('Unified Collaboration: ', 'Eliminates fragmented workflows (Zoom + VS Code Live Share + GitHub) in a single persistent workspace.', 20),
-        bulletP('Enterprise Evolution (Phase 2 SRS v2.0): ', 'Architected around Dual-Profile deployment—Hetzner single-VM demo (<4GB RAM) and AWS EKS 100k-concurrency benchmark (P99 < 50ms).', 20),
+        plainP('CollabIDE is a zero-install, browser-based collaborative Cloud IDE uniting conflict-free editing, Room Leader access control, native WebRTC voice, interactive terminal/Git/LSP tooling, and scalable sandboxed execution:', 20, 4),
+        bulletP('Conflict-Free Real-Time Sync: ', 'Binary Yjs CRDT + Monaco Editor with Language Server Protocol (LSP) IntelliSense and virtualized 50k-file monorepo trees.', 19),
+        bulletP('Dynamic Room Leader RBAC: ', 'Instructors and Owners grant/revoke Editor permissions and voice mute controls live without reconnects.', 19),
+        bulletP('Complete Cloud Workspace: ', 'Integrated xterm.js PTY web terminal, GitHub OAuth repo cloning, visual Git diff viewer, live port preview, and sandboxed code runner.', 19),
+        bulletP('High-Scale Resilient Architecture: ', 'Stateless Control/Data Plane split with 60s RS256 tickets, Envoy ring-hashing, off-hot-path Redis, and native DTLS-SRTP voice.', 19),
       ]),
     },
 
@@ -455,7 +454,7 @@ async function main() {
         bulletP('VS Code Live Share & Zed Editor → ', 'IDE extension or native desktop collaborative editor.', 19),
         bulletP('Limitations: ', 'Live Share Audio was deprecated in 2022; Zed requires desktop installation and lacks browser zero-install access.', 18, 1),
         headingP('The Engineering Need', 22, 10),
-        bulletP('Gap Closed by CollabIDE: ', 'A single open-source, self-hostable, zero-install platform combining CRDT editing, native DTLS-SRTP voice, RBAC access control, and scalable sandbox execution.', 19),
+        bulletP('Gap Closed by CollabIDE: ', 'A single open-source, self-hostable, zero-install Cloud IDE combining CRDT editing, LSP/PTY/Git tooling, native voice, RBAC access control, and scalable execution.', 19),
       ]),
     },
 
@@ -484,99 +483,96 @@ async function main() {
       ),
     },
 
-    // 5. Problem Statement
+    // 6. Problem Statement
     {
       layout: '../slideLayouts/slideLayout2.xml',
       xml: buildContentSlideXml('Problem Statement', [
         headingP('Challenges in Collaborative Coding Today', 21, 2),
-        bulletP('Fragmented Tool Stack: ', 'Teams juggle Zoom/Discord, Live Share, and GitHub—creating constant context-switching.', 18),
+        bulletP('Fragmented Tool Stack: ', 'Teams juggle Zoom/Discord, Live Share, local terminals, and GitHub—creating constant context-switching.', 18),
         bulletP('No Structured Access Control: ', 'In live university labs, unrestricted editors let any participant overwrite code mid-demo.', 18),
         bulletP('No Shared Execution & Scale Bottlenecks: ', 'Stdout is hidden behind screen shares; naive WS servers collapse under reconnect storms ("thundering herd").', 18),
         headingP('Key Stakeholders Served', 21, 10),
-        bulletP('Students: ', 'Zero-install browser workspace with persistent sessions, multi-file editing, chat, and voice.', 18),
+        bulletP('Students: ', 'Zero-install browser IDE with persistent multi-file workspaces, terminal, Git UI, chat, and voice.', 18),
         bulletP('Instructors & Lab Supervisors: ', 'Room Leader grant/revoke controls, hard mute, and live visibility without screen sharing.', 18),
-        bulletP('Small Dev Teams & Bootcamps: ', 'Self-hostable infrastructure with snapshots, Git/LSP roadmap, and horizontal scaling readiness.', 18),
+        bulletP('Small Dev Teams & Bootcamps: ', 'Self-hostable Cloud IDE with snapshots, LSP IntelliSense, GitHub repo cloning, and horizontal scalability.', 18),
       ]),
     },
 
-    // 6. Proposed Solution & Tech Stack
+    // 7. Proposed Solution & Unified Tech Stack
     {
       layout: '../slideLayouts/slideLayout2.xml',
       xml: buildContentSlideXml('Proposed Solution & Tech Stack', [
-        headingP('Phase 1 Production Stack (Implemented & Deployed)', 21, 2),
-        bulletP('Frontend: ', 'React 19 + Vite, Monaco Editor, y-monaco, y-websocket, native WebRTC + Socket.IO client.', 18),
-        bulletP('Backend: ', 'Node.js + Express (6 independent modules, NFR-48), PM2 Cluster Mode (NFR-32), Helmet (NFR-28).', 18),
-        bulletP('Security & Data: ', 'RS256 JWT + Bcrypt RTR, AES-256-GCM + HMAC blind indexes, MongoDB Atlas (pool 5–20), Nginx TLS, Coturn STUN/TURN, Judge0 CE.', 18),
-        headingP('Phase 2 Enterprise Cloud IDE Stack (SRS v2.0)', 21, 10),
-        bulletP('Ingress & Scale: ', 'AWS NLB (L4) + Envoy Fleet Consistent Ring-Hashing (?roomId=), Off-Hot-Path Sharded Redis, AWS EKS + HPA.', 18),
-        bulletP('Cloud IDE Capabilities: ', 'BullMQ + cgroup sandbox workers, xterm.js + node-pty shell, Monaco LSP (TS/Pyright), GitHub OAuth & Diff UI.', 18),
-        bulletP('Telemetry & Load Verification: ', 'Distributed k6 (100k VUs), Prometheus /metrics, and Grafana P99 latency heatmaps.', 18),
+        headingP('Unified End-to-End Architecture Stack', 21, 2),
+        bulletP('Frontend & Cloud IDE: ', 'React 19 + Vite, Monaco Editor + LSP (TS/Pyright), xterm.js Web Terminal, Virtualized File Tree, Visual Git Diff, Live Preview Iframe, Yjs CRDT, Native WebRTC.', 18),
+        bulletP('Edge, Ingress & Voice: ', 'Nginx TLS Reverse Proxy, L4 NLB + Envoy Consistent Ring-Hash (?roomId=), Helmet CSP, Precompressed (.br/.gz) Assets, Socket.IO /voice + Coturn STUN/TURN.', 18),
+        bulletP('Modular Stateless Backend: ', 'Node.js + Express (6 independent domains, PM2 Cluster), Control/Data Plane Split (60s RS256 Tickets), Bcrypt RTR, AES-256-GCM + Blind Indexes, YjsUpdateGuard.', 18),
+        bulletP('Compute, Data & Telemetry: ', 'MongoDB Atlas (pooled + canonical Y.Doc & snapshots), Off-Hot-Path Redis & BullMQ, Judge0 CE & cgroup PTY/LSP containers, Docker/Kubernetes HPA, k6 + Prometheus + Grafana.', 18),
       ]),
     },
 
-    // 7. SDG Mapping
+    // 8. SDG Mapping
     {
       layout: '../slideLayouts/slideLayout2.xml',
       xml: buildContentSlideXml('Proposed Solution — SDG Mappings', [
         headingP('Sustainable Development Goals Alignment', 22, 4),
         headingP('SDG 4 — Quality Education', 21, 12),
         bulletP('Equitable Zero-Install Access: ', 'Removes licensing fees and heavy local setup barriers for university programming labs, pair programming, and supervised coding assessments.', 19),
-        bulletP('Instructor-Led Pedagogy: ', 'Room Leader live edit controls, hard mute, and shared execution output empower interactive live coding lectures.', 19),
+        bulletP('Instructor-Led Pedagogy: ', 'Room Leader live edit controls, hard mute, shared execution output, and browser terminals empower interactive live coding lectures.', 19),
         headingP('SDG 9 — Industry, Innovation, and Infrastructure', 21, 12),
-        bulletP('Resilient Distributed Architecture: ', 'Combines CRDT sync, server-authoritative YjsUpdateGuard, native WebRTC mesh, and Envoy Ring-Hash / Control-Data Plane separation.', 19),
-        bulletP('Open-Source & Self-Hostable: ', 'Dual-profile blueprint runs equally on a $15/mo academic VM (Docker Compose) or 100k-user Kubernetes clusters.', 19),
+        bulletP('Resilient Distributed Architecture: ', 'Unifies binary CRDT sync, server-authoritative YjsUpdateGuard, native WebRTC mesh, and Envoy Ring-Hash / Control-Data Plane separation.', 19),
+        bulletP('Open-Source & Self-Hostable: ', 'Runs cleanly on lightweight academic Linux VMs via Docker Compose and scales horizontally to 100k concurrent users on Kubernetes.', 19),
       ]),
     },
 
-    // 8. Project Scope (Phase 1 SRS v1.2 + Phase 2 SRS v2.0)
+    // 9. Project Scope (Unified Complete System Capabilities)
     {
       layout: '../slideLayouts/slideLayout2.xml',
       xml: buildTableSlideXml(
-        'Project Scope — Phase 1 (SRS v1.2) & Phase 2 (SRS v2.0)',
-        'Complete functional, non-functional, and system-design scope aligned with ISO/IEC/IEEE 29148:2018.',
-        ['Domain', 'Phase 1 Scope (SRS v1.2)', 'Phase 2 Scope (SRS v2.0)', 'Current Status'],
+        'Project Scope — Unified System Capabilities',
+        'Complete requirements specification (FR-01–62, NFR-01–62, SDR-01–05) compliant with ISO/IEC/IEEE 29148:2018.',
+        ['System Domain', 'Unified CollabIDE Capabilities', 'Progress'],
         [
-          ['Auth & Security', 'FR-01–09, NFR-11–28: RS256 JWT, RTR, CSRF, Lockout, AES-256-GCM, Helmet', 'SDR-01: Control/Data Plane Split & 60s RS256 WS Tickets (0 DB reads)', 'Phase 1 Done / PR;\nSDR-01 Foundation PR'],
-          ['Collaboration & Roles', 'FR-10–26, 34–44, 54–57: Yjs Multi-File, Room Leader RBAC, Chat, Snapshots', 'NFR-56, NFR-58–59: Virtualized 50k Tree, Pure Binary Backpressure, 10s Flush', 'Phase 1 Done / PR;\nPhase 2 Backlog'],
-          ['Execution & Cloud IDE', 'FR-27–33, NFR-26/43: Judge0 (5 Langs + STDIN), 15s Timeout, HTML Iframe', 'SDR-05, FR-58–62: BullMQ Runner, GitHub Clone, xterm PTY, LSP, Git Diff, Preview', 'Phase 1 Done;\nPhase 2 Backlog'],
-          ['Voice & Presence', 'FR-45–53, NFR-06/10/29–31/44: Native WebRTC Mesh, Coturn, 3x ICE Restart', 'NFR-61: Decorrelated Jitter Reconnect & PreStop Staged Drainage', 'Phase 1 Done;\nPhase 2 Backlog'],
-          ['Infra & 100k Scale', 'NFR-32–42, 48–55: PM2, Nginx TLS, Pooling, Shutdown, Pub/Sub, 6 Modules', 'SDR-02–04, NFR-60/62: Envoy Ring-Hash, AWS EKS+NLB, C100K Kernel, k6+Grafana', 'Phase 1 Done;\nPhase 2 Backlog'],
+          ['Authentication &\nSecurity', 'FR-01–09, NFR-11–28, SDR-01: RS256 JWT & 60s Zero-DB WS Tickets, Bcrypt RTR & family replay revocation, Atomic lockout, Double-submit CSRF, AES-256-GCM + blind indexes, 0640 log redaction, Helmet CSP, 30m RS256 password reset.', 'Core Done;\nReset & SDR-01\nin Active PR'],
+          ['Real-Time CRDT,\nRooms & RBAC', 'FR-10–26, 34–44, 54–57, NFR-56/58–59: Multi-file Yjs binary sync, Room Leader live grant/revoke (single & bulk), YjsUpdateGuard Viewer barrier, bounded snapshots (20) & clean restore, virtualized 50k monorepo tree, priority backpressure.', 'Core Done;\nSnapshots PR;\nScale in Backlog'],
+          ['Cloud IDE, Terminal,\nLSP & Execution', 'FR-27–33, 58–62, SDR-05, NFR-26/43: Judge0 multi-language execution (5 langs + STDIN, 15s fuse), HTML/CSS sandbox preview, GitHub OAuth & streaming repo clone, xterm.js + node-pty terminal, Monaco LSP (TS/Pyright), visual Git diff & live port preview.', 'Execution Done;\nCloud IDE Suite\nin Backlog'],
+          ['Native WebRTC\nVoice & Resilience', 'FR-45–53, NFR-06/10/29–31/44/61: Zero-install browser-native DTLS-SRTP audio mesh, Coturn 1h HMAC TURN relay, Room Leader mute / hard-mute / mute-all, 3x ICE restart, decorrelated jitter reconnect & state-vector resync.', 'Voice Done;\nStaged Drainage\nin Backlog'],
+          ['Distributed Infra &\nObservability', 'SDR-02–04, NFR-32–42/48–55/60/62: 6-module backend, PM2 cluster, Nginx TLS + Envoy Ring-Hash ingress, Off-hot-path Redis, MongoDB pooling, graceful shutdown, /health, C100K kernel tuning, distributed k6 100k load & Grafana telemetry.', 'Infra & Modular\nDone; Envoy/k6\nin Backlog'],
         ],
-        [1650000, 2750000, 2900000, 1480000],
-        780000,
-        12.5
+        [1850000, 5200000, 1730000],
+        840000,
+        11.8
       ),
     },
 
-    // 9. Out of Scope & Key Risks
+    // 10. Out of Scope & Key Risks
     {
       layout: '../slideLayouts/slideLayout2.xml',
       xml: buildContentSlideXml('Project Scope — Out of Scope & Risks', [
         headingP('Explicitly Out of Scope', 21, 2),
         bulletP('Mobile Native Apps (iOS / Android): ', 'Desktop/laptop browser-only (1280×720px minimum layout enforced via NFR-55).', 18),
         bulletP('Video Chat, Screen Sharing & Audio Recording: ', 'Audio-only P2P DTLS-SRTP; zero server-side voice storage (NFR-31).', 18),
-        bulletP('Offline-First / PWA Mode: ', 'Requires live network sync; temporary drops recover via exponential backoff & state-vector diff.', 18),
-        headingP('Key Risks & Implemented Mitigations', 21, 10),
-        bulletP('University Network Blocking WebRTC UDP: ', 'Mitigated via Coturn TURN relay fallback over TCP port 443 with 1h HMAC credentials.', 18),
-        bulletP('Judge0 API Quotas or Hung Sockets: ', 'Mitigated via 10 runs/min user limiter, 15s AbortSignal fuse, and self-hosted Docker Judge0 fallback.', 18),
-        bulletP('Reconnect Storms & Race Conditions: ', 'Mitigated via atomic MongoDB updates, 20 WS/room cap, and Phase 2 60s RS256 tickets + jittered drainage.', 18),
+        bulletP('Offline-First / PWA Mode: ', 'Requires live network sync; temporary drops recover via decorrelated jitter backoff & Yjs state-vector diff.', 18),
+        headingP('Key Risks & Engineering Mitigations', 21, 10),
+        bulletP('University Network Blocking WebRTC UDP: ', 'Mitigated via Coturn TURN relay fallback over TCP port 443 with ephemeral 1h HMAC credentials.', 18),
+        bulletP('Untrusted Code & Resource Abuse: ', 'Mitigated via cgroup/Judge0 caps (10s CPU, 128MB–512MB RAM, 128 PIDs, metadata IP block) and 15s AbortSignal fuse.', 18),
+        bulletP('Reconnect Storms & Race Conditions: ', 'Mitigated via atomic MongoDB updates, 60s RS256 zero-DB WS tickets, Envoy ring-hashing, and staged pod drainage.', 18),
       ]),
     },
 
-    // 10. Work Completed Until Now (Overall Summary)
+    // 11. Work Completed Until Now (Overall Summary)
     {
       layout: '../slideLayouts/slideLayout2.xml',
-      xml: buildContentSlideXml('Work Completed Until Now — Project Status', [
-        headingP('Repository & Delivery Milestones (Tracked via GitHub)', 21, 2),
-        bulletP('220+ Total Commits Delivered: ', '219 commits merged on origin/main plus 3 completed feature PR branches awaiting final reconciliation.', 18),
-        bulletP('Phase 1 Requirements Coverage: ', '108 / 112 Jira Phase 1 User Stories implemented on main; remaining 4 stories (FR-09, FR-37, FR-38, NFR-28) + SDR-01 foundation completed on active PR branches.', 18),
+      xml: buildContentSlideXml('Work Completed Until Now — Project Progress', [
+        headingP('Unified Delivery Status (Tracked via GitHub Repository)', 21, 2),
+        bulletP('220+ Commits Across 53 Remote Branches: ', '219 commits merged on origin/main plus 3 completed feature PR branches awaiting final merge reconciliation.', 18),
+        bulletP('112 / 128 Unified User Stories Delivered or In Review: ', '108 stories live on main + 4 stories (FR-09 Reset Suite, FR-37/38 Snapshots, NFR-28 Helmet) & SDR-01 shared-nothing foundation in active PRs.', 18),
         bulletP('Live Production Cloud Deployment: ', 'React SPA live on Vercel, Node.js backend live on Render, MongoDB Atlas connection pool active, plus full Docker Compose + Nginx TLS stack.', 18),
-        bulletP('Security & Resilience Hardening: ', 'Resolved NoSQL injection & concurrency races (9be43a8), added authoritative YjsUpdateGuard, AES-256-GCM field encryption, 0640 log redaction, and Helmet CSP.', 18),
-        bulletP('Automated Verification: ', '20+ native phase-based NFR/FR test suites (300+ assertions covering brute-force races, PM2 SIGKILL recovery, graceful shutdown, and failover).', 18),
+        bulletP('Security & Reliability Hardening Completed: ', 'Resolved NoSQL injection & concurrency races (9be43a8), added YjsUpdateGuard, AES-256-GCM encryption, 0640 log redaction, PM2 cluster, and graceful shutdown.', 18),
+        bulletP('Remaining Backlog (16 Stories): ', 'Envoy Ring-Hash ingress, BullMQ cgroup workspace containers, GitHub repo cloning, xterm.js PTY, Monaco LSP, visual Git diff, live port preview, and 100k k6/Grafana benchmark.', 18),
       ]),
     },
 
-    // 11. Full Team Contributions Table (All 3 Members — Verified from github.com/omer9618/Collab-IDE/branches/all)
+    // 12. Full Team Contributions Table (All 3 Members — Verified from github.com/omer9618/Collab-IDE/branches/all)
     {
       layout: '../slideLayouts/slideLayout2.xml',
       xml: buildTableSlideXml(
@@ -606,50 +602,30 @@ async function main() {
       ),
     },
 
-    // 12. Phase 2 Enterprise Scale Strategy (SRS v2.0)
-    {
-      layout: '../slideLayouts/slideLayout2.xml',
-      xml: buildTableSlideXml(
-        'Phase 2 Evolution — Dual-Profile Scale Model (SRS v2.0)',
-        'Identical application codebase parameterized via DEPLOYMENT_PROFILE, STORAGE_ENGINE, and ENVOY_ROUTING_MODE.',
-        ['Dimension', 'Profile A — FYP Demo Profile', 'Profile B — 100k Benchmark Profile'],
-        [
-          ['Target Infrastructure', 'Single Hetzner Cloud VM (CPX31: 4 vCPU, 8GB RAM, ~$15/mo) or dev laptop', 'AWS EKS (v1.28+) on 10–12 EC2 Spot Instances (c6i/c6a.xlarge), <$5/hr run'],
-          ['Orchestration & Ingress', 'Docker Compose (docker-compose.demo.yml), single Envoy container (<3.5GB RAM, <45s boot)', 'Helm Charts + HPA (websocket_active_connections), AWS NLB (L4) + Envoy Ring-Hash Fleet'],
-          ['Concurrency & Auth', 'Zero-DB 60s RS256 WS tickets (SDR-01); single Realtime node', '40 Realtime Pods × ~2,500 conns = 100,000 concurrent stateful WS users'],
-          ['Hot Path & Persistence', 'In-memory Y.Doc + 10s BulkWrite flusher + local_disk / MongoDB', 'Off-Hot-Path Redis Sharding (0 keystroke Redis ops); S3 + compacted snapshots'],
-          ['Performance Target', 'Interactive PTY (<30ms), LSP hover (<100ms), 50k virtualized tree (<150ms)', 'P99 sync latency < 50ms for 30 min; kernel C100K tuning (nofile=1M, somaxconn=65k)'],
-        ],
-        [2000000, 3380000, 3400000],
-        740000,
-        12.5
-      ),
-    },
-
-    // 13–18. Exhaustive UML Diagrams (6 UML Diagrams)
+    // 13–18. Exhaustive UML Diagrams (6 Unified UML Diagrams)
     {
       layout: '../slideLayouts/slideLayout2.xml',
       diagram: '01_uml_use_case_diagram.png',
-      title: 'UML Use Case Diagram — Full System Scope',
-      caption: 'Covers all human RBAC roles, external systems, implemented Phase 1 FRs (FR-01–57), and Phase 2 SRS v2.0 Cloud IDE extensions.',
+      title: 'UML Use Case Diagram — Unified System Scope',
+      caption: 'Complete RBAC actor hierarchy, external integrations, and all 62 Functional & 5 System Design capabilities of CollabIDE.',
     },
     {
       layout: '../slideLayouts/slideLayout2.xml',
       diagram: '02_uml_component_deployment_architecture.png',
       title: 'UML Component & Deployment Architecture',
-      caption: 'Four-tier modular architecture connecting React/Yjs client, Nginx/Envoy edge, Control/Data Plane Node.js cluster, and persistence/sandbox tiers.',
+      caption: 'Unified four-tier architecture connecting React/Monaco/Yjs client, Nginx/Envoy ingress, stateless Control/Data planes, and sandboxed compute/data tiers.',
     },
     {
       layout: '../slideLayouts/slideLayout2.xml',
       diagram: '03_uml_class_domain_model.png',
       title: 'UML Class & Domain Model Diagram',
-      caption: 'Exact Mongoose schemas (User, RefreshToken, IpBlock, Room) alongside RoomManager, RoomSession, YjsUpdateGuard, and PubSubAdapter hierarchy.',
+      caption: 'Mongoose schemas (User, RefreshToken, IpBlock, Room) alongside RoomManager, RoomSession, YjsUpdateGuard, and PubSubAdapter hierarchy.',
     },
     {
       layout: '../slideLayouts/slideLayout2.xml',
       diagram: '04_uml_sequence_auth_and_tickets.png',
       title: 'UML Sequence — Auth, Rotation & RS256 Tickets',
-      caption: 'Illustrates atomic brute-force lockout, single-use refresh rotation with replay revocation, 30m RS256 reset links, and Phase 2 60s zero-DB tickets.',
+      caption: 'Unified authentication lifecycle: atomic lockout, single-use refresh rotation, 30m RS256 password reset, and zero-DB 60s WS tickets.',
     },
     {
       layout: '../slideLayouts/slideLayout2.xml',
@@ -672,28 +648,28 @@ async function main() {
       caption: 'Replaces static WBS/Gantt with pull-based Scrumban workflow synchronized with docs/04_status/jira_scrumban_import.csv and Excel tracker.',
     },
 
-    // 20. Jira Scrumban Epics & Excel Workbook Summary Table
+    // 20. Jira Scrumban Epics & Excel Workbook Summary Table (Unified — No Phase Column)
     {
       layout: '../slideLayouts/slideLayout2.xml',
       xml: buildTableSlideXml(
         'Scrumban Jira Epics & Excel Backlog Summary',
-        'Generated from docs/04_status/jira_scrumban_import.csv + SRS v2.0 into CollabIDE_Scrumban_Jira.xlsx (4 sheets).',
-        ['Epic Name', 'Phase', 'Stories', 'Done', 'In PR', 'Backlog', 'Key Deliverable Tasks'],
+        'Unified 10-Epic product backlog generated from jira_scrumban_import.csv & SRS into CollabIDE_Scrumban_Jira.xlsx.',
+        ['Epic Name', 'Stories', 'Done', 'In PR', 'Backlog', 'Key Deliverable Tasks'],
         [
-          ['Auth', 'Phase 1', '15', '14', '1', '0', 'RS256 JWT, Bcrypt RTR, Lockout, CSRF, FR-09 Reset PR'],
-          ['Rooms & Roles', 'Phase 1', '31', '31', '0', '0', 'RBAC Live Grant/Revoke, WebRTC Voice, File CRUD, Chat'],
-          ['Real-Time Editing', 'Phase 1', '13', '11', '2', '0', 'Yjs CRDT, Monaco, Themes/Fonts, FR-37/38 Snapshots PR'],
-          ['Execution', 'Phase 1', '7', '7', '0', '0', 'Judge0 (5 Langs + STDIN), 15s Fuse, HTML/CSS Iframe'],
-          ['Infrastructure & Security', 'Phase 1', '43', '42', '1', '0', 'PM2, Nginx TLS, AES-GCM, 0640 Logs, Helmet NFR-28 PR'],
-          ['Modularization & Config', 'Phase 1', '3', '3', '0', '0', 'NFR-48 (6 Modules), NFR-49 Fail-Fast Env, NFR-50 JSDoc'],
-          ['Distributed Scale (100k)', 'Phase 2', '4', '0', '1*', '3', 'SDR-01 Shared-Nothing PR + Tickets, Envoy Ring-Hash, EKS'],
-          ['Cloud IDE & Sandbox', 'Phase 2', '3', '0', '0', '3', 'BullMQ cgroup Runner, GitHub Clone, xterm.js PTY'],
-          ['Code Intelligence & Git', 'Phase 2', '3', '0', '0', '3', 'Monaco LSP (TS/Pyright), Visual Git Diff, Port Preview'],
-          ['C100K & Observability', 'Phase 2', '6', '0', '0', '6', '50k Tree, Backpressure, Kernel Tuning, k6 + Grafana'],
+          ['Auth', '15', '14', '1', '0', 'RS256 JWT, Bcrypt RTR, Lockout, CSRF, FR-09 Reset PR'],
+          ['Rooms & Roles', '31', '31', '0', '0', 'RBAC Live Grant/Revoke, WebRTC Voice, File CRUD, Chat'],
+          ['Real-Time Editing', '13', '11', '2', '0', 'Yjs CRDT, Monaco, Themes/Fonts, FR-37/38 Snapshots PR'],
+          ['Execution', '7', '7', '0', '0', 'Judge0 (5 Langs + STDIN), 15s Fuse, HTML/CSS Iframe'],
+          ['Infrastructure & Security', '43', '42', '1', '0', 'PM2, Nginx TLS, AES-GCM, 0640 Logs, Helmet NFR-28 PR'],
+          ['Modularization & Config', '3', '3', '0', '0', 'NFR-48 (6 Modules), NFR-49 Fail-Fast Env, NFR-50 JSDoc'],
+          ['Distributed Scale (100k)', '4', '0', '1*', '3', 'SDR-01 Tickets/Failover, Envoy Ring-Hash, K8s + NLB'],
+          ['Cloud IDE & Sandbox', '3', '0', '0', '3', 'BullMQ cgroup Runner, GitHub Clone, xterm.js PTY'],
+          ['Code Intelligence & Git', '3', '0', '0', '3', 'Monaco LSP (TS/Pyright), Visual Git Diff, Port Preview'],
+          ['C100K & Observability', '6', '0', '0', '6', '50k Tree, Backpressure, Kernel Tuning, k6 + Grafana'],
         ],
-        [2050000, 950000, 740000, 680000, 680000, 820000, 2860000],
+        [2250000, 820000, 740000, 740000, 880000, 3350000],
         410000,
-        11.5
+        11.8
       ),
     },
 
@@ -701,13 +677,13 @@ async function main() {
     {
       layout: '../slideLayouts/slideLayout2.xml',
       xml: buildContentSlideXml('Verification & Automated Test Coverage', [
-        headingP('Phase 1 Automated Integration & Security Suites (Verified)', 21, 2),
+        headingP('Implemented Automated Security & Integration Suites (Verified)', 21, 2),
         bulletP('Brute-Force & Concurrency (test_nfr14_brute_force.js): ', '139 assertions including 30-request parallel race conditions, IP blocks, and sliding windows.', 18),
         bulletP('Config & Secret Hygiene (test_nfr49_env_config.js): ', '74 assertions validating fail-fast startup, CSPRNG keys, repo secret sweeps, and HKDF rotation.', 18),
         bulletP('Cluster & Lifecycle (test_nfr32 / test_nfr38 / test_nfr36): ', '65 PM2 SIGKILL/512MB tests, 24 graceful shutdown flush tests, and 21st-WS 1008 rejection.', 18),
-        bulletP('PR Branch Suites: ', 'test_nfr28_security_headers.js (Helmet CSP/HSTS), test_fr09_password_reset.js (7-part RS256 single-use), test_sdr01_shared_nothing_backend.js (5-phase Pod A kill -> Pod B zero-loss failover).', 18),
-        headingP('Phase 2 Verification Plan (SRS v2.0)', 21, 10),
-        bulletP('3-Tier Scale Suite: ', 'Unit/Contract tests (RS256 tickets, state-vector diff), Docker Profile A integration (PTY, LSP, compaction), and Distributed k6 100k WebSocket benchmark with Grafana telemetry.', 18),
+        bulletP('Active PR Suites: ', 'test_nfr28_security_headers.js (Helmet CSP/HSTS), test_fr09_password_reset.js (7-part RS256 single-use), test_sdr01_shared_nothing_backend.js (5-phase Pod A kill -> Pod B zero-loss failover).', 18),
+        headingP('Remaining Cloud IDE & High-Concurrency Validation', 21, 10),
+        bulletP('End-to-End Scale & Tooling Suite: ', 'PTY shell & Monaco LSP JSON-RPC contract tests, 10s BulkWrite compaction verification, Envoy consistent ring-hash distribution test, and distributed k6 100k WebSocket benchmark with Grafana telemetry.', 18),
       ]),
     },
 

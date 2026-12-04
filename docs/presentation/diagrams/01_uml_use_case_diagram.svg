@@ -29,9 +29,9 @@
   <rect x="10" y="10" width="1580" height="74" rx="12" fill="#F8FAFC"/>
   <rect x="10" y="64" width="1580" height="20" fill="#F8FAFC"/>
   <line x1="10" y1="84" x2="1590" y2="84" stroke="#CBD5E1" stroke-width="1.5"/>
-  <text x="36" y="44" font-family="Arial, 'Segoe UI', Helvetica, sans-serif" font-size="25" font-weight="700" fill="#0F172A">UML Use Case Diagram — CollabIDE Full System Scope</text>
-  <text x="36" y="69" font-family="Arial, 'Segoe UI', Helvetica, sans-serif" font-size="14.5" fill="#475569">Actors, RBAC hierarchy (Owner &gt; Room Leader &gt; Editor &gt; Viewer), implemented Phase 1 capabilities, and Phase 2 SRS v2.0 extensions</text>
-  <rect x="210" y="102" width="1170" height="786" rx="14" fill="#FFFFFF" stroke="#64748B" stroke-width="2.2"/><text x="795" y="130" text-anchor="middle" font-family="Arial, 'Segoe UI', Helvetica, sans-serif" font-size="18" font-weight="700" fill="#0F172A">CollabIDE System Boundary (Phase 1 Implemented + Phase 2 SRS v2.0)</text>
+  <text x="36" y="44" font-family="Arial, 'Segoe UI', Helvetica, sans-serif" font-size="25" font-weight="700" fill="#0F172A">UML Use Case Diagram — CollabIDE Unified System Scope</text>
+  <text x="36" y="69" font-family="Arial, 'Segoe UI', Helvetica, sans-serif" font-size="14.5" fill="#475569">Complete actor-to-capability map across RBAC roles (Owner &gt; Room Leader &gt; Editor &gt; Viewer) and external integrations</text>
+  <rect x="210" y="102" width="1170" height="786" rx="14" fill="#FFFFFF" stroke="#64748B" stroke-width="2.2"/><text x="795" y="130" text-anchor="middle" font-family="Arial, 'Segoe UI', Helvetica, sans-serif" font-size="18" font-weight="700" fill="#0F172A">CollabIDE System Boundary (Unified Collaborative Cloud IDE)</text>
   <g>
     <circle cx="105" cy="161" r="14" fill="#FFFFFF" stroke="#334155" stroke-width="2.4"/>
     <line x1="105" y1="175" x2="105" y2="209" stroke="#334155" stroke-width="2.4"/>
@@ -186,43 +186,43 @@
          <text x="1215" y="556" text-anchor="middle" font-family="Arial, 'Segoe UI', Helvetica, sans-serif" font-size="12.5" fill="#64748B">FR-48 to FR-51, FR-53</text>
   </g><text x="1080" y="610" text-anchor="middle" font-family="Arial, 'Segoe UI', Helvetica, sans-serif" font-size="13" fill="#115E59">Enforced by: Viewer 403 Exec Gate, 10s/128MB Sandbox Caps, DTLS-SRTP P2P Audio</text>
   <g>
-    <rect x="235" y="646" width="1120" height="220" rx="10" fill="#F5F3FF" stroke="#7C3AED" stroke-width="2" stroke-dasharray="8 5"/>
+    <rect x="235" y="646" width="1120" height="220" rx="10" fill="#F5F3FF" stroke="#7C3AED" stroke-width="2"/>
     <path d="M 245 646 H 1345 Q 1355 646 1355 656 V 680 H 235 V 656 Q 235 646 245 646 Z" fill="#EDE9FE" stroke="#7C3AED" stroke-width="1.5"/>
-    <text x="249" y="669" font-family="Arial, 'Segoe UI', Helvetica, sans-serif" font-size="16" font-weight="700" fill="#5B21B6">5. Phase 2 Cloud IDE &amp; Enterprise Scale Extensions (SRS v2.0: FR-58 to FR-62, SDR-01 to SDR-05)</text>
+    <text x="249" y="669" font-family="Arial, 'Segoe UI', Helvetica, sans-serif" font-size="16" font-weight="700" fill="#5B21B6">5. Cloud IDE Workspace, Intelligence &amp; Distributed Scale (FR-58 to FR-62, SDR-01 to SDR-05)</text>
   </g>
   <g>
-    <ellipse cx="355" cy="725" rx="105" ry="28" fill="#F5F3FF" stroke="#7C3AED" stroke-width="1.8" stroke-dasharray="6 4"/>
+    <ellipse cx="355" cy="725" rx="105" ry="28" fill="#F5F3FF" stroke="#7C3AED" stroke-width="1.8"/>
     <text x="355" y="721" text-anchor="middle" font-family="Arial, 'Segoe UI', Helvetica, sans-serif" font-size="13.5" font-weight="700" fill="#1E293B">GitHub Repo Clone</text>
          <text x="355" y="739" text-anchor="middle" font-family="Arial, 'Segoe UI', Helvetica, sans-serif" font-size="12.5" fill="#64748B">FR-58 Streaming</text>
   </g>
   <g>
-    <ellipse cx="580" cy="725" rx="105" ry="28" fill="#F5F3FF" stroke="#7C3AED" stroke-width="1.8" stroke-dasharray="6 4"/>
+    <ellipse cx="580" cy="725" rx="105" ry="28" fill="#F5F3FF" stroke="#7C3AED" stroke-width="1.8"/>
     <text x="580" y="721" text-anchor="middle" font-family="Arial, 'Segoe UI', Helvetica, sans-serif" font-size="13.5" font-weight="700" fill="#1E293B">Web Terminal PTY</text>
          <text x="580" y="739" text-anchor="middle" font-family="Arial, 'Segoe UI', Helvetica, sans-serif" font-size="12.5" fill="#64748B">FR-59 xterm.js</text>
   </g>
   <g>
-    <ellipse cx="805" cy="725" rx="105" ry="28" fill="#F5F3FF" stroke="#7C3AED" stroke-width="1.8" stroke-dasharray="6 4"/>
+    <ellipse cx="805" cy="725" rx="105" ry="28" fill="#F5F3FF" stroke="#7C3AED" stroke-width="1.8"/>
     <text x="805" y="721" text-anchor="middle" font-family="Arial, 'Segoe UI', Helvetica, sans-serif" font-size="13.5" font-weight="700" fill="#1E293B">Monaco LSP Bridge</text>
          <text x="805" y="739" text-anchor="middle" font-family="Arial, 'Segoe UI', Helvetica, sans-serif" font-size="12.5" fill="#64748B">FR-60 IntelliSense</text>
   </g>
   <g>
-    <ellipse cx="1025" cy="725" rx="105" ry="28" fill="#F5F3FF" stroke="#7C3AED" stroke-width="1.8" stroke-dasharray="6 4"/>
+    <ellipse cx="1025" cy="725" rx="105" ry="28" fill="#F5F3FF" stroke="#7C3AED" stroke-width="1.8"/>
     <text x="1025" y="721" text-anchor="middle" font-family="Arial, 'Segoe UI', Helvetica, sans-serif" font-size="13.5" font-weight="700" fill="#1E293B">Visual Git &amp; Diff UI</text>
          <text x="1025" y="739" text-anchor="middle" font-family="Arial, 'Segoe UI', Helvetica, sans-serif" font-size="12.5" fill="#64748B">FR-61 Stage/Commit</text>
   </g>
   <g>
-    <ellipse cx="1245" cy="725" rx="100" ry="28" fill="#F5F3FF" stroke="#7C3AED" stroke-width="1.8" stroke-dasharray="6 4"/>
+    <ellipse cx="1245" cy="725" rx="100" ry="28" fill="#F5F3FF" stroke="#7C3AED" stroke-width="1.8"/>
     <text x="1245" y="721" text-anchor="middle" font-family="Arial, 'Segoe UI', Helvetica, sans-serif" font-size="13.5" font-weight="700" fill="#1E293B">Live Port Preview</text>
          <text x="1245" y="739" text-anchor="middle" font-family="Arial, 'Segoe UI', Helvetica, sans-serif" font-size="12.5" fill="#64748B">FR-62 Proxy Iframe</text>
   </g>
   <g>
-    <ellipse cx="540" cy="808" rx="175" ry="26" fill="#F5F3FF" stroke="#7C3AED" stroke-width="1.8" stroke-dasharray="6 4"/>
+    <ellipse cx="540" cy="808" rx="175" ry="26" fill="#F5F3FF" stroke="#7C3AED" stroke-width="1.8"/>
     <text x="540" y="804" text-anchor="middle" font-family="Arial, 'Segoe UI', Helvetica, sans-serif" font-size="13.5" font-weight="700" fill="#1E293B">RS256 60s WS Ticket Auth</text>
          <text x="540" y="822" text-anchor="middle" font-family="Arial, 'Segoe UI', Helvetica, sans-serif" font-size="12.5" fill="#64748B">SDR-01 Control/Data Split</text>
   </g>
   <g>
-    <ellipse cx="1020" cy="808" rx="190" ry="26" fill="#F5F3FF" stroke="#7C3AED" stroke-width="1.8" stroke-dasharray="6 4"/>
-    <text x="1020" y="804" text-anchor="middle" font-family="Arial, 'Segoe UI', Helvetica, sans-serif" font-size="13.5" font-weight="700" fill="#1E293B">100k Ring-Hash Scale &amp; Telemetry</text>
+    <ellipse cx="1020" cy="808" rx="190" ry="26" fill="#F5F3FF" stroke="#7C3AED" stroke-width="1.8"/>
+    <text x="1020" y="804" text-anchor="middle" font-family="Arial, 'Segoe UI', Helvetica, sans-serif" font-size="13.5" font-weight="700" fill="#1E293B">Ring-Hash Scale &amp; Telemetry</text>
          <text x="1020" y="822" text-anchor="middle" font-family="Arial, 'Segoe UI', Helvetica, sans-serif" font-size="12.5" fill="#64748B">SDR-02–05, NFR-56–62</text>
-  </g><line x1="150" y1="195" x2="235" y2="215" stroke="#64748B" stroke-width="2"/><line x1="150" y1="345" x2="235" y2="495" stroke="#3B82F6" stroke-width="2"/><line x1="150" y1="345" x2="235" y2="295" stroke="#3B82F6" stroke-width="1.6" stroke-dasharray="5 4"/><line x1="150" y1="495" x2="235" y2="470" stroke="#16A34A" stroke-width="2.2"/><line x1="150" y1="495" x2="235" y2="725" stroke="#7C3AED" stroke-width="1.6" stroke-dasharray="5 4"/><line x1="150" y1="645" x2="210" y2="645" stroke="#D97706" stroke-width="2.2"/><line x1="150" y1="795" x2="210" y2="795" stroke="#7C3AED" stroke-width="2.2"/><line x1="1380" y1="210" x2="1410" y2="210" stroke="#D97706" stroke-width="2"/><line x1="1380" y1="394" x2="1410" y2="394" stroke="#64748B" stroke-width="2"/><line x1="1380" y1="574" x2="1410" y2="574" stroke="#D97706" stroke-width="2"/><line x1="1380" y1="754" x2="1410" y2="754" stroke="#0D9488" stroke-width="2"/><g><rect x="36" y="908" width="20" height="16" rx="4" fill="#F0FDF4" stroke="#16A34A" stroke-width="1.8"/><text x="64" y="921" font-family="Arial, 'Segoe UI', Helvetica, sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">Phase 1 Auth &amp; Security (Implemented)</text><rect x="364.90000000000003" y="908" width="20" height="16" rx="4" fill="#EFF6FF" stroke="#3B82F6" stroke-width="1.8"/><text x="392.90000000000003" y="921" font-family="Arial, 'Segoe UI', Helvetica, sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">Phase 1 Collaboration &amp; Rooms (Implemented)</text><rect x="740" y="908" width="20" height="16" rx="4" fill="#F0FDFA" stroke="#0D9488" stroke-width="1.8"/><text x="768" y="921" font-family="Arial, 'Segoe UI', Helvetica, sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">Phase 1 Execution &amp; Voice (Implemented)</text><rect x="1084.3" y="908" width="20" height="16" rx="4" fill="#F5F3FF" stroke="#7C3AED" stroke-width="1.8" stroke-dasharray="5 3"/><text x="1112.3" y="921" font-family="Arial, 'Segoe UI', Helvetica, sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">Phase 2 SRS v2.0 Cloud IDE &amp; 100k Scale (Planned)</text></g>
+  </g><line x1="150" y1="195" x2="235" y2="215" stroke="#64748B" stroke-width="2"/><line x1="150" y1="345" x2="235" y2="495" stroke="#3B82F6" stroke-width="2"/><line x1="150" y1="345" x2="235" y2="295" stroke="#3B82F6" stroke-width="1.6" stroke-dasharray="5 4"/><line x1="150" y1="495" x2="235" y2="470" stroke="#16A34A" stroke-width="2.2"/><line x1="150" y1="495" x2="235" y2="725" stroke="#7C3AED" stroke-width="2"/><line x1="150" y1="645" x2="210" y2="645" stroke="#D97706" stroke-width="2.2"/><line x1="150" y1="795" x2="210" y2="795" stroke="#7C3AED" stroke-width="2.2"/><line x1="1380" y1="210" x2="1410" y2="210" stroke="#D97706" stroke-width="2"/><line x1="1380" y1="394" x2="1410" y2="394" stroke="#64748B" stroke-width="2"/><line x1="1380" y1="574" x2="1410" y2="574" stroke="#D97706" stroke-width="2"/><line x1="1380" y1="754" x2="1410" y2="754" stroke="#0D9488" stroke-width="2"/><g><rect x="36" y="908" width="20" height="16" rx="4" fill="#F0FDF4" stroke="#16A34A" stroke-width="1.8"/><text x="64" y="921" font-family="Arial, 'Segoe UI', Helvetica, sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">Authentication &amp; Security</text><rect x="272.5" y="908" width="20" height="16" rx="4" fill="#EFF6FF" stroke="#3B82F6" stroke-width="1.8"/><text x="300.5" y="921" font-family="Arial, 'Segoe UI', Helvetica, sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">Collaboration, Rooms &amp; Snapshots</text><rect x="562.9" y="908" width="20" height="16" rx="4" fill="#F0FDFA" stroke="#0D9488" stroke-width="1.8"/><text x="590.9" y="921" font-family="Arial, 'Segoe UI', Helvetica, sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">Sandboxed Execution &amp; WebRTC Voice</text><rect x="868.7" y="908" width="20" height="16" rx="4" fill="#F5F3FF" stroke="#7C3AED" stroke-width="1.8"/><text x="896.7" y="921" font-family="Arial, 'Segoe UI', Helvetica, sans-serif" font-size="13.5" font-weight="600" fill="#1E293B">Cloud IDE Tools &amp; High-Scale Architecture</text></g>
 </svg>

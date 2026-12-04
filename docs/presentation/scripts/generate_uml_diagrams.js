@@ -224,7 +224,7 @@ function buildUseCaseDiagram() {
 
   // System Boundary
   b += `<rect x="210" y="102" width="1170" height="786" rx="14" fill="#FFFFFF" stroke="${C.slateStroke}" stroke-width="2.2"/>`;
-  b += `<text x="795" y="130" text-anchor="middle" font-family="${FONT}" font-size="18" font-weight="700" fill="${C.title}">CollabIDE System Boundary (Phase 1 Implemented + Phase 2 SRS v2.0)</text>`;
+  b += `<text x="795" y="130" text-anchor="middle" font-family="${FONT}" font-size="18" font-weight="700" fill="${C.title}">CollabIDE System Boundary (Unified Collaborative Cloud IDE)</text>`;
 
   // Left Primary Actors (Human Roles)
   b += stickActor(105, 195, 'Guest', 'Unauthenticated', C.slateText);
@@ -277,22 +277,22 @@ function buildUseCaseDiagram() {
   b += useCasePill(1215, 542, 122, 28, 'Leader Mute / Hard Mute', 'FR-48 to FR-51, FR-53', 'teal');
   b += `<text x="1080" y="610" text-anchor="middle" font-family="${FONT}" font-size="13" fill="${C.tealText}">Enforced by: Viewer 403 Exec Gate, 10s/128MB Sandbox Caps, DTLS-SRTP P2P Audio</text>`;
 
-  // Package 5: Phase 2 Cloud IDE & 100k Scale (Bottom Full Width)
-  b += panel(235, 646, 1120, 220, '5. Phase 2 Cloud IDE & Enterprise Scale Extensions (SRS v2.0: FR-58 to FR-62, SDR-01 to SDR-05)', 'purple', true);
-  b += useCasePill(355, 725, 105, 28, 'GitHub Repo Clone', 'FR-58 Streaming', 'purple', true);
-  b += useCasePill(580, 725, 105, 28, 'Web Terminal PTY', 'FR-59 xterm.js', 'purple', true);
-  b += useCasePill(805, 725, 105, 28, 'Monaco LSP Bridge', 'FR-60 IntelliSense', 'purple', true);
-  b += useCasePill(1025, 725, 105, 28, 'Visual Git & Diff UI', 'FR-61 Stage/Commit', 'purple', true);
-  b += useCasePill(1245, 725, 100, 28, 'Live Port Preview', 'FR-62 Proxy Iframe', 'purple', true);
-  b += useCasePill(540, 808, 175, 26, 'RS256 60s WS Ticket Auth', 'SDR-01 Control/Data Split', 'purple', true);
-  b += useCasePill(1020, 808, 190, 26, '100k Ring-Hash Scale & Telemetry', 'SDR-02–05, NFR-56–62', 'purple', true);
+  // Package 5: Cloud IDE Workspace, Intelligence & High-Scale Architecture (Bottom Full Width)
+  b += panel(235, 646, 1120, 220, '5. Cloud IDE Workspace, Intelligence & Distributed Scale (FR-58 to FR-62, SDR-01 to SDR-05)', 'purple');
+  b += useCasePill(355, 725, 105, 28, 'GitHub Repo Clone', 'FR-58 Streaming', 'purple');
+  b += useCasePill(580, 725, 105, 28, 'Web Terminal PTY', 'FR-59 xterm.js', 'purple');
+  b += useCasePill(805, 725, 105, 28, 'Monaco LSP Bridge', 'FR-60 IntelliSense', 'purple');
+  b += useCasePill(1025, 725, 105, 28, 'Visual Git & Diff UI', 'FR-61 Stage/Commit', 'purple');
+  b += useCasePill(1245, 725, 100, 28, 'Live Port Preview', 'FR-62 Proxy Iframe', 'purple');
+  b += useCasePill(540, 808, 175, 26, 'RS256 60s WS Ticket Auth', 'SDR-01 Control/Data Split', 'purple');
+  b += useCasePill(1020, 808, 190, 26, 'Ring-Hash Scale & Telemetry', 'SDR-02–05, NFR-56–62', 'purple');
 
   // Clean Actor-to-Package Associations (Left)
   b += `<line x1="150" y1="195" x2="235" y2="215" stroke="${C.slateStroke}" stroke-width="2"/>`;
   b += `<line x1="150" y1="345" x2="235" y2="495" stroke="${C.blueStroke}" stroke-width="2"/>`;
   b += `<line x1="150" y1="345" x2="235" y2="295" stroke="${C.blueStroke}" stroke-width="1.6" stroke-dasharray="5 4"/>`;
   b += `<line x1="150" y1="495" x2="235" y2="470" stroke="${C.greenStroke}" stroke-width="2.2"/>`;
-  b += `<line x1="150" y1="495" x2="235" y2="725" stroke="${C.purpleStroke}" stroke-width="1.6" stroke-dasharray="5 4"/>`;
+  b += `<line x1="150" y1="495" x2="235" y2="725" stroke="${C.purpleStroke}" stroke-width="2"/>`;
   b += `<line x1="150" y1="645" x2="210" y2="645" stroke="${C.amberStroke}" stroke-width="2.2"/>`;
   b += `<line x1="150" y1="795" x2="210" y2="795" stroke="${C.purpleStroke}" stroke-width="2.2"/>`;
 
@@ -303,15 +303,15 @@ function buildUseCaseDiagram() {
   b += `<line x1="1380" y1="754" x2="1410" y2="754" stroke="${C.tealStroke}" stroke-width="2"/>`;
 
   b += legendBar([
-    { theme: 'green', label: 'Phase 1 Auth & Security (Implemented)' },
-    { theme: 'blue', label: 'Phase 1 Collaboration & Rooms (Implemented)' },
-    { theme: 'teal', label: 'Phase 1 Execution & Voice (Implemented)' },
-    { theme: 'purple', label: 'Phase 2 SRS v2.0 Cloud IDE & 100k Scale (Planned)', dashed: true },
+    { theme: 'green', label: 'Authentication & Security' },
+    { theme: 'blue', label: 'Collaboration, Rooms & Snapshots' },
+    { theme: 'teal', label: 'Sandboxed Execution & WebRTC Voice' },
+    { theme: 'purple', label: 'Cloud IDE Tools & High-Scale Architecture' },
   ], 908);
 
   return svgWrap(
-    'UML Use Case Diagram — CollabIDE Full System Scope',
-    'Actors, RBAC hierarchy (Owner > Room Leader > Editor > Viewer), implemented Phase 1 capabilities, and Phase 2 SRS v2.0 extensions',
+    'UML Use Case Diagram — CollabIDE Unified System Scope',
+    'Complete actor-to-capability map across RBAC roles (Owner > Room Leader > Editor > Viewer) and external integrations',
     b
   );
 }
@@ -327,12 +327,12 @@ function buildArchitectureDiagram() {
   b += box(60, 148, 330, 78, 'Monaco Editor + Yjs CRDT', ['y-monaco, Binary Uint8Array Sync', 'Theme/Font Prefs, Ctrl+S Snapshots'], 'blue');
   b += box(420, 148, 330, 78, 'REST API Client (api.js)', ['In-Memory JWT, Refresh Mutex', 'Double-Submit X-CSRF-Token'], 'green');
   b += box(780, 148, 340, 78, 'Native WebRTC Voice Engine', ['useVoiceRoom, 3x ICE Restart', 'DTLS-SRTP Audio, Socket.IO /voice'], 'teal');
-  b += box(1150, 148, 390, 78, 'Phase 2 Cloud IDE Modules (SRS v2.0)', ['xterm.js PTY Terminal, Monaco LSP', 'Visual Git Diff UI, Virtualized Tree'], 'purple', { dashed: true, fill: C.purpleFill });
+  b += box(1150, 148, 390, 78, 'Cloud IDE Tooling Modules', ['xterm.js PTY Terminal, Monaco LSP', 'Visual Git Diff UI, Virtualized Tree'], 'purple', { fill: C.purpleFill });
 
   // Tier 2: Edge / Ingress Tier
-  b += panel(36, 276, 1528, 128, 'Tier 2 — Network Edge & Ingress (Phase 1 Nginx TLS Reverse Proxy  |  Phase 2 AWS NLB + Envoy Ring-Hash)', 'amber');
-  b += box(60, 322, 470, 68, 'Nginx Reverse Proxy (Phase 1 — NFR-33, NFR-41, NFR-42)', ['TLSv1.2/1.3, 1y Immutable Static (.br/.gz), 24h WS Proxy, limit_req'], 'amber');
-  b += box(565, 322, 470, 68, 'AWS NLB (L4) + Envoy Fleet (Phase 2 — SDR-02, SDR-04)', ['Consistent Ring-Hash on ?roomId=, 1000 conn/s Token Bucket'], 'purple', { dashed: true, fill: C.purpleFill });
+  b += panel(36, 276, 1528, 128, 'Tier 2 — Network Edge & Ingress (TLS Termination, Rate Limiting & Consistent Ring-Hash Routing)', 'amber');
+  b += box(60, 322, 470, 68, 'Nginx Reverse Proxy (NFR-33, NFR-41, NFR-42)', ['TLSv1.2/1.3, 1y Immutable Static (.br/.gz), 24h WS Proxy, limit_req'], 'amber');
+  b += box(565, 322, 470, 68, 'L4 NLB + Envoy Ring-Hash Ingress (SDR-02, SDR-04)', ['Consistent Ring-Hash on ?roomId=, 1000 conn/s Token Bucket'], 'purple', { fill: C.purpleFill });
   b += box(1070, 322, 470, 68, 'Coturn STUN / TURN Infrastructure (NFR-29, NFR-30)', ['Ephemeral 1h HMAC Credentials, NAT Traversal (UDP/TCP 443)'], 'teal');
 
   // Tier 3: Application Tier (Control Plane vs Data Plane)
@@ -340,31 +340,31 @@ function buildArchitectureDiagram() {
 
   // Sub-box Control Plane (Left)
   b += panel(60, 488, 725, 168, 'Control Plane — Stateless REST API Modules (Helmet NFR-28, Rate Limit NFR-35)', 'green');
-  b += box(78, 532, 215, 108, 'auth Module', ['RS256 JWT (15m)', 'Bcrypt RTR (7d)', 'Atomic Lockout', '30m Reset Links'], 'green');
+  b += box(78, 532, 215, 108, 'auth Module', ['RS256 JWT & Tickets', 'Bcrypt RTR (7d)', 'Atomic Lockout', '30m Reset Links'], 'green');
   b += box(312, 532, 215, 108, 'rooms Module', ['RBAC Hierarchy', 'Atomic bulkWrite', '20 Snapshots', 'DB Isolation'], 'blue');
-  b += box(546, 532, 222, 108, 'infra & execution', ['GET /health, Env', 'AES-256-GCM', 'Judge0 Proxy', 'Log Redactor'], 'slate');
+  b += box(546, 532, 222, 108, 'infra & execution', ['GET /health, Env', 'AES-256-GCM', 'Judge0 / BullMQ', 'Log Redactor'], 'slate');
 
   // Sub-box Data Plane (Right)
   b += panel(815, 488, 725, 168, 'Data Plane — Real-Time Sync & Signalling (NFR-52, NFR-53, SDR-01)', 'blue');
-  b += box(833, 532, 225, 108, 'websocket-relay', ['RS256 Upgrade', 'YjsUpdateGuard', '20 WS/Room Cap', 'setNoDelay(true)'], 'blue');
-  b += box(1076, 532, 220, 108, 'RoomManager', ['Isolated Y.Doc', '2s/10s DB Flush', '30m Idle Sweep', 'Cluster Presence'], 'blue');
+  b += box(833, 532, 225, 108, 'websocket-relay', ['RS256 Ticket/JWT', 'YjsUpdateGuard', 'Backpressure Cap', 'Binary Frames'], 'blue');
+  b += box(1076, 532, 220, 108, 'RoomManager', ['Isolated Y.Doc', '2s/10s DB Flush', 'Idle Eviction', 'Cluster Presence'], 'blue');
   b += box(1314, 532, 208, 108, 'voice-signalling', ['Socket.IO /voice', 'SDP / ICE Relay', 'Leader Mute Ctrl', 'PubSub Adapter'], 'teal');
 
   // Tier 4: Persistence, Messaging, Sandbox & Observability
   b += panel(36, 712, 1528, 178, 'Tier 4 — Persistence, Off-Hot-Path Messaging, Compute Sandbox & Observability', 'slate');
   b += box(60, 758, 355, 114, 'MongoDB Atlas (NFR-40)', ['Mongoose Pool (min:5, max:20)', 'AES-256-GCM + Blind Indexes', 'Canonical Y.Doc + Snapshots'], 'slate');
-  b += box(440, 758, 355, 114, 'Redis Pub/Sub & Sharding', ['Phase 1: RedisPubSubAdapter', 'Cluster Presence & Heartbeats', 'Phase 2: Off-Hot-Path + BullMQ'], 'purple', { fill: C.purpleFill });
-  b += box(820, 758, 355, 114, 'Execution & Workspace Sandbox', ['Phase 1: Judge0 CE (10s/128MB)', '15s AbortSignal, Base64+STDIN', 'Phase 2: cgroups PTY/LSP Pods'], 'amber');
-  b += box(1200, 758, 340, 114, 'Deployment & Observability', ['Profile A: Docker / Render+Vercel', 'Profile B: AWS EKS + HPA (100k)', 'PM2 Logs, Prometheus + Grafana'], 'teal');
+  b += box(440, 758, 355, 114, 'Off-Hot-Path Redis & BullMQ', ['RedisPubSubAdapter (NFR-53)', 'Cluster Presence & Heartbeats', 'Async Execution Job Queue'], 'purple', { fill: C.purpleFill });
+  b += box(820, 758, 355, 114, 'Execution & Workspace Sandbox', ['Judge0 CE (10s/128MB, 15s Fuse)', 'Isolated PTY / LSP Containers', 'cgroups (1 vCPU, 512MB, 128 PIDs)'], 'amber');
+  b += box(1200, 758, 340, 114, 'Orchestration & Observability', ['Docker Compose / Kubernetes HPA', 'PM2 Cluster & 14d Log Rotation', 'Prometheus /metrics + Grafana + k6'], 'teal');
 
   // Vertical Tier Connections
   b += arrowLine(225, 226, 225, 322, 'WSS / HTTPS', { color: C.blueStroke, marker: 'url(#arrowBlue)', ly: 264 });
   b += arrowLine(585, 226, 460, 322, 'REST + CSRF', { color: C.greenStroke, marker: 'url(#arrowGreen)', lx: 522, ly: 264 });
   b += arrowLine(950, 226, 1210, 322, 'UDP / SRTP', { color: C.tealStroke, marker: 'url(#arrow)', lx: 990, ly: 256 });
-  b += arrowLine(1345, 226, 860, 322, 'Ticket WS (P2)', { color: C.purpleStroke, marker: 'url(#arrowPurple)', dashed: true, lx: 1210, ly: 256 });
+  b += arrowLine(1345, 226, 860, 322, 'RS256 Ticket WS', { color: C.purpleStroke, marker: 'url(#arrowPurple)', lx: 1210, ly: 256 });
 
   b += arrowLine(300, 390, 300, 488, '/api/* & /health', { color: C.greenStroke, marker: 'url(#arrowGreen)', ly: 430 });
-  b += arrowLine(795, 390, 945, 488, '/ws/:uuid (Ring-Hash P2)', { color: C.blueStroke, marker: 'url(#arrowBlue)', lx: 885, ly: 430 });
+  b += arrowLine(795, 390, 945, 488, '/ws/:uuid (Ring-Hash)', { color: C.blueStroke, marker: 'url(#arrowBlue)', lx: 885, ly: 430 });
   b += arrowLine(1280, 390, 1418, 532, '/voice', { color: C.tealStroke, marker: 'url(#arrow)', lx: 1375, ly: 430 });
 
   b += arrowLine(235, 640, 235, 758, 'Mongoose Pool', { color: C.slateStroke, ly: 696 });
@@ -374,15 +374,15 @@ function buildArchitectureDiagram() {
   b += arrowLine(1420, 640, 1370, 758, '/metrics & logs', { color: C.tealStroke, lx: 1415, ly: 696 });
 
   b += legendBar([
-    { theme: 'green', label: 'Implemented Phase 1 Control Plane' },
-    { theme: 'blue', label: 'Implemented Phase 1 Real-Time Data Plane' },
+    { theme: 'green', label: 'Stateless REST Control Plane' },
+    { theme: 'blue', label: 'Real-Time CRDT Data Plane' },
     { theme: 'amber', label: 'Edge Proxy & Sandboxed Compute' },
-    { theme: 'purple', label: 'Phase 2 SRS v2.0 Enterprise Scale Extensions (Dashed)', dashed: true },
+    { theme: 'purple', label: 'Distributed Routing, Cloud IDE & Queues' },
   ], 908);
 
   return svgWrap(
     'UML Component & Deployment Architecture — CollabIDE',
-    'Four-tier modular architecture illustrating Phase 1 production infrastructure and Phase 2 100k-concurrency distributed evolution',
+    'Unified four-tier modular architecture connecting browser IDE, edge routing, stateless Control/Data planes, and sandboxed persistence',
     b
   );
 }
@@ -675,7 +675,7 @@ function buildSequenceAuthDiagram() {
     { y: 174, h: 210, label: 'Flow 1: Login & Atomic Brute-Force Lockout (FR-02, NFR-14)', theme: 'green' },
     { y: 398, h: 162, label: 'Flow 2: Silent Refresh Rotation & Family Replay Revocation (FR-03, NFR-13)', theme: 'blue' },
     { y: 574, h: 146, label: 'Flow 3: 30-Min RS256 Single-Use Password Reset (FR-09)', theme: 'amber' },
-    { y: 734, h: 148, label: 'Flow 4 (Phase 2 SRS v2.0): Control/Data Plane Split — 60s RS256 Ticket (SDR-01)', theme: 'purple', dashed: true },
+    { y: 734, h: 148, label: 'Flow 4: Control/Data Plane Split — 60s RS256 WebSocket Ticket (SDR-01)', theme: 'purple' },
   ];
 
   const messages = [
@@ -696,23 +696,23 @@ function buildSequenceAuthDiagram() {
     { from: 'auth', to: 'crypto', y: 660, label: '9. sendPasswordResetEmail() -> Verify RS256 + Single-Use DB Hash', color: C.amberText, marker: 'url(#arrowAmber)' },
     { from: 'auth', to: 'db', y: 698, label: '10. Update bcrypt password, wipe resetToken, DELETE 100% RefreshTokens', color: C.greenText, marker: 'url(#arrowGreen)' },
 
-    // Flow 4 (Phase 2)
-    { from: 'client', to: 'auth', y: 782, label: '11. POST /api/workspaces/:id/ticket (Validates JWT + DB Role once)', color: C.purpleText, marker: 'url(#arrowPurple)', dashed: true },
+    // Flow 4
+    { from: 'client', to: 'auth', y: 782, label: '11. POST /api/workspaces/:id/ticket (Validates JWT + DB Role once)', color: C.purpleText, marker: 'url(#arrowPurple)' },
     { from: 'auth', to: 'client', y: 818, label: '12. Return 60s RS256 Ticket { sub, roomId, role, exp=iat+60 }', color: C.purpleText, marker: 'url(#arrowPurple)', dashed: true },
-    { from: 'client', to: 'ws', y: 856, label: '13. WSS Connect ?ticket=<JWT> -> Local Public Key Verify (0 DB Queries!)', color: C.purpleText, marker: 'url(#arrowPurple)', dashed: true },
+    { from: 'client', to: 'ws', y: 856, label: '13. WSS Connect ?ticket=<JWT> -> Local Public Key Verify (0 DB Queries!)', color: C.purpleText, marker: 'url(#arrowPurple)' },
   ];
 
   let b = seqDiagramBase(lifelines, messages, bands);
   b += legendBar([
-    { theme: 'green', label: 'Implemented Login & Atomic Lockout' },
-    { theme: 'blue', label: 'Implemented RTR Replay Protection' },
-    { theme: 'amber', label: 'Implemented 30m RS256 Reset Flow' },
-    { theme: 'purple', label: 'Phase 2 SRS v2.0 Zero-DB Ticket Auth', dashed: true },
+    { theme: 'green', label: 'Login & Atomic Lockout' },
+    { theme: 'blue', label: 'RTR Replay Protection' },
+    { theme: 'amber', label: '30m RS256 Password Reset' },
+    { theme: 'purple', label: 'Zero-DB RS256 Data Plane Tickets' },
   ], 908);
 
   return svgWrap(
     'UML Sequence Diagram — Authentication, Token Rotation & RS256 Ticket Auth',
-    'End-to-end security flows across Phase 1 implemented authentication and Phase 2 thundering-herd-proof Data Plane tickets',
+    'Unified end-to-end security flows covering login lockout, refresh family revocation, password reset, and thundering-herd-proof WS tickets',
     b
   );
 }
@@ -894,12 +894,12 @@ function buildScrumbanBoard() {
 
   let b = '';
 
-  // Top Metric Strip (Epics, Stories, Commits, WIP Policy)
+  // Top Metric Strip (Unified Product Epics, Stories, Commits, WIP Policy)
   const stats = [
-    { label: 'Phase 1 Jira Epics', val: `${epicsCount} Epics`, sub: 'jira_scrumban_import.csv', theme: 'blue' },
-    { label: 'Phase 1 User Stories', val: `${stories.length} Stories`, sub: '57 FR + 55 NFR Tracked', theme: 'green' },
-    { label: 'Phase 2 SRS v2.0 Scope', val: '16 Stories', sub: '5 SDR + 5 FR + 6 NFR', theme: 'purple' },
-    { label: 'Delivered Commits (Team)', val: '220+ Commits', sub: 'Omer · Hamza · Maaz', theme: 'amber' },
+    { label: 'Unified Product Epics', val: `${epicsCount + 4} Epics`, sub: 'Jira CSV + Full SRS Scope', theme: 'blue' },
+    { label: 'Total User Stories', val: `${stories.length + 16} Stories`, sub: '62 FR + 61 NFR + 5 SDR', theme: 'green' },
+    { label: 'Completed / In Review', val: '112 Stories', sub: '108 Done (main) + 4 In PR', theme: 'amber' },
+    { label: 'Team GitHub Delivery', val: '53 Branches', sub: 'Hamza 23 · Omer 16 · Maaz 14', theme: 'purple' },
   ];
   stats.forEach((st, idx) => {
     const x = 36 + idx * 388;
@@ -907,12 +907,12 @@ function buildScrumbanBoard() {
   });
 
   // 4 Scrumban Columns
-  // Col 1: Epics & Backlog (Phase 2 SRS v2.0)
-  b += panel(36, 198, 368, 686, 'BACKLOG — Phase 2 (SRS v2.0)', 'purple', true);
+  // Col 1: Backlog — Remaining Product Epics
+  b += panel(36, 198, 368, 686, 'BACKLOG — Remaining Epics', 'purple', true);
   b += box(54, 248, 332, 106, 'Epic 7: Distributed Scale (100k)', [
     'SDR-01: Control/Data Plane Tickets',
     'SDR-02: Envoy Ring-Hash & Sharding',
-    'SDR-03/04: EKS Helm + AWS NLB L4',
+    'SDR-03/04: K8s Helm + AWS NLB L4',
   ], 'purple');
   b += box(54, 370, 332, 106, 'Epic 8: Cloud IDE & Sandbox', [
     'SDR-05: BullMQ + cgroups Runner',
@@ -963,13 +963,13 @@ function buildScrumbanBoard() {
     'Reconcile Room.js & roomManager.js',
   ], 'slate', { fill: C.slateFill });
 
-  // Col 3: DONE — Phase 1 Core Product Epics
+  // Col 3: DONE — Core Product Epics
   b += panel(812, 198, 372, 686, 'DONE — Core Product Epics (Main)', 'green');
   b += box(830, 248, 336, 134, `Epic: Auth (${epicTallies['Auth'] || 15} Jira Stories)`, [
     'FR-01–08, NFR-11–16, Google OAuth',
     'RS256 JWT, Bcrypt RTR, CSRF Double-Sub',
     'Atomic Lockout, Active Sessions, Profile',
-    'Team: Omer · Maaz · Hamza',
+    'Team: Hamza · Omer · Maaz',
   ], 'green');
   b += box(830, 400, 336, 146, `Epic: Rooms & Roles (${epicTallies['Rooms & Roles'] || 31} Stories)`, [
     'FR-10–15, FR-34–36, FR-39–57, NFR-29–31',
@@ -981,7 +981,7 @@ function buildScrumbanBoard() {
     'FR-16–26, NFR-01/04/07/08/09',
     'Yjs CRDT + Monaco + Live Cursors',
     'Dark/Light Themes, Keybindings, Fonts',
-    'Team: Omer · Maaz · Hamza',
+    'Team: Omer · Hamza · Maaz',
   ], 'green');
   b += box(830, 722, 336, 142, `Epic: Execution (${epicTallies['Execution'] || 7} Stories)`, [
     'FR-27–33, NFR-03, NFR-26, NFR-43',
@@ -1010,22 +1010,22 @@ function buildScrumbanBoard() {
     'NFR-38/39/40 (Shutdown/Health/Pool)',
     '20+ Automated NFR Test Suites',
   ], 'blue');
-  b += box(1222, 738, 324, 126, 'Team Ownership Summary', [
-    'Omer Siddiqui: Core IDE, Sync, UI, Sec',
-    'Hamza Tanveer: Modules, Scale, Crypto',
-    'Maaz Ahmed: PM2, Nginx, Lockout, Docs',
+  b += box(1222, 738, 324, 126, 'Team Ownership (53 Branches)', [
+    'Hamza (23): Auth, Modules, Scale, Crypto',
+    'Omer (16+main): Core IDE, Sync, RBAC',
+    'Maaz (14): PM2, Nginx, Lockout, Docs',
   ], 'teal', { fill: C.tealFill });
 
   b += legendBar([
     { theme: 'green', label: 'Done — Core Product Epics on main' },
     { theme: 'blue', label: 'Done — Infrastructure & Security on main' },
-    { theme: 'amber', label: 'In Review — Unmerged Feature PR Branches' },
-    { theme: 'purple', label: 'Backlog — Phase 2 SRS v2.0 Epics', dashed: true },
+    { theme: 'amber', label: 'In Review — Active Feature PR Branches' },
+    { theme: 'purple', label: 'Backlog — Remaining Unified Product Epics', dashed: true },
   ], 908);
 
   return svgWrap(
     'Scrumban Breakdown — Epics, User Stories & Tasks (Replacing WBS / Gantt)',
-    'Tracked directly from docs/04_status/jira_scrumban_import.csv, Git repository history (all 3 members), and Phase 2 SRS v2.0',
+    'Unified CollabIDE product backlog synced with jira_scrumban_import.csv, CollabIDE_Scrumban_Jira.xlsx, and GitHub branches',
     b
   );
 }

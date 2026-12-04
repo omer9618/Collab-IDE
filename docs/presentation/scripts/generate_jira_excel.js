@@ -155,23 +155,23 @@ function buildSheetXml(rows, colWidths) {
 </worksheet>`;
 }
 
-const PHASE2_STORIES = [
-  ['SDR-01', 'Distributed Scale (100k)', 'Control Plane vs. Data Plane Split & RS256 Ticket Auth', 'Highest', 'In Review (PR: Shared-Nothing Foundation) + Phase 2 Ticket Endpoint', 'Hamza Tanveer', '1. RSA-2048 key split & kid rotation | 2. POST /api/workspaces/:id/ticket (60s exp) | 3. Zero-DB WS handshake middleware | 4. 10k reconnect burst verification'],
-  ['SDR-02', 'Distributed Scale (100k)', 'Envoy Fleet Ring-Hashing & Off-Hot-Path Redis Sharding', 'Highest', 'Backlog (Phase 2)', 'Team', '1. Configure envoy.yaml RING_HASH on ?roomId= | 2. Active /healthz 3s probes | 3. 60s idle WSSharedDoc eviction | 4. Segregate Redis to presence/migration only'],
-  ['SDR-03', 'Distributed Scale (100k)', 'Dual-Profile Deployment Engine (Hetzner vs. AWS EKS)', 'Highest', 'Backlog (Phase 2)', 'Maaz Ahmed', '1. Parameterize DEPLOYMENT_PROFILE/STORAGE_ENGINE | 2. deploy/docker-compose.demo.yml (<3.5GB RAM) | 3. EKS Helm charts + HPA on websocket_active_connections'],
-  ['SDR-04', 'Distributed Scale (100k)', 'NLB L4 Ingress & Envoy Connection Rate Limiting', 'High', 'Backlog (Phase 2)', 'Maaz Ahmed', '1. AWS NLB L4 TCP pass-through | 2. Envoy TLS 1.3 offloading | 3. Token-bucket 1000 conn/s per Envoy pod | 4. 300s idle timeout + 30s TCP keepalive'],
-  ['SDR-05', 'Cloud IDE & Sandbox', 'Off-Hot-Path Containerized Workspace & Sandboxed Runner', 'Highest', 'Backlog (Phase 2)', 'Omer Siddiqui', '1. BullMQ code-execution-jobs queue | 2. Docker runner worker with cgroups (1 vCPU, 512MB, 128 PIDs, block 169.254.169.254) | 3. Stream execution:output:{jobId}'],
-  ['FR-58', 'Cloud IDE & Sandbox', 'GitHub OAuth & Repository Cloning Pipeline', 'High', 'Backlog (Phase 2)', 'Omer Siddiqui', '1. GitHub OAuth 2.0 (read:user, repo) with AES-256-GCM token storage | 2. Paginated Repo Explorer modal | 3. Streaming git clone --depth 1 progress'],
-  ['FR-59', 'Cloud IDE & Sandbox', 'Persistent Interactive Web Terminal (xterm.js + PTY)', 'Highest', 'Backlog (Phase 2)', 'Omer Siddiqui', '1. node-pty /bin/bash spawn (TERM=xterm-256color) | 2. Bi-directional WS + pty.resize() | 3. 50KB circular reconnect replay buffer'],
-  ['FR-60', 'Code Intelligence & Git', 'Language Server Protocol (LSP) & Code Intelligence', 'High', 'Backlog (Phase 2)', 'Hamza Tanveer', '1. Decoupled TS & Pyright LSP worker container | 2. Monaco JSON-RPC 2.0 WS bridge | 3. Completion, hover (<100ms), definition, diagnostics (<250ms)'],
-  ['FR-61', 'Code Intelligence & Git', 'Visual Source Control (Git UI & Diff Viewer)', 'Medium', 'Backlog (Phase 2)', 'Omer Siddiqui', '1. Background git status --porcelain watcher (<500ms) | 2. Monaco createDiffEditor side-by-side viewer | 3. Stage & commit UI actions'],
-  ['FR-62', 'Code Intelligence & Git', 'Live Port Forwarding & Web Application Preview', 'Medium', 'Backlog (Phase 2)', 'Maaz Ahmed', '1. Inspect /proc/net/tcp for listening container ports | 2. Proxy https://{port}-{roomId}.preview.collabide.dev | 3. Embedded preview iframe with HMR'],
-  ['NFR-56', 'C100K & Observability', 'Virtualized & Lazy-Loaded Monorepo File Tree', 'High', 'Backlog (Phase 2)', 'Omer Siddiqui', '1. Shallow GET /api/fs/tree?path= API | 2. react-window / @tanstack/react-virtual UI | 3. Enforce <=100 DOM nodes & <40MB RAM for 50k files'],
-  ['NFR-58', 'C100K & Observability', 'Native Binary Yjs Protocol & Priority Backpressure', 'Highest', 'Backlog (Phase 2)', 'Hamza Tanveer', '1. Pure Uint8Array opcode 0x2 frames | 2. Disable perMessageDeflate at 100k scale (~80% CPU saved) | 3. 10-15Hz cursor throttle + drop when bufferedAmount > 64KB'],
-  ['NFR-59', 'C100K & Observability', 'Two-Tier Sync State & Debounced Snapshot Flusher', 'Highest', 'Backlog (Phase 2)', 'Hamza Tanveer', '1. Hot WSSharedDoc + append-only updatesBuffer | 2. 10s BulkWrite flusher | 3. Compaction every 50 updates / 5m | 4. 15s preStop SIGTERM flush'],
-  ['NFR-60', 'C100K & Observability', 'Linux Kernel C100K Parameter Tuning & Pod Quotas', 'Highest', 'Backlog (Phase 2)', 'Maaz Ahmed', '1. nofile=1048576 & file-max=2097152 | 2. somaxconn/backlog=65535 | 3. tcp_rmem/wmem & tcp_tw_reuse | 4. Pod 512Mi-1Gi (~2,500 conns/pod x 40 pods)'],
-  ['NFR-61', 'C100K & Observability', 'Reconnect Storm Resiliency & State-Vector Resync', 'Highest', 'Backlog (Phase 2)', 'Hamza Tanveer', '1. Decorrelated Jitter backoff (1s-30s) | 2. SyncStep1 state-vector diff (<2KB payload) | 3. system:pod_draining 10s staged migration'],
-  ['NFR-62', 'C100K & Observability', 'Distributed 100k Load Generator & Observability Pipeline', 'Highest', 'Backlog (Phase 2)', 'Maaz Ahmed', '1. 10x distributed k6 runners (10k VUs each) | 2. prom-client /metrics gauges & latency histograms | 3. Grafana 100k plateau dashboard (<$5 Spot run)'],
+const REMAINING_BACKLOG_STORIES = [
+  ['SDR-01', 'Distributed Scale (100k)', 'Control Plane vs. Data Plane Split & RS256 Ticket Auth', 'Highest', 'In Review (PR: Shared-Nothing) + Ticket Endpoint', 'Hamza Tanveer', '1. RSA-2048 key split & kid rotation | 2. POST /api/workspaces/:id/ticket (60s exp) | 3. Zero-DB WS handshake middleware | 4. 10k reconnect burst verification'],
+  ['SDR-02', 'Distributed Scale (100k)', 'Envoy Fleet Ring-Hashing & Off-Hot-Path Redis Sharding', 'Highest', 'Backlog', 'Team', '1. Configure envoy.yaml RING_HASH on ?roomId= | 2. Active /healthz 3s probes | 3. 60s idle WSSharedDoc eviction | 4. Segregate Redis to presence/migration only'],
+  ['SDR-03', 'Distributed Scale (100k)', 'Unified Deployment Engine (Docker Compose & Kubernetes)', 'Highest', 'Backlog', 'Maaz Ahmed', '1. Parameterize STORAGE_ENGINE & ENVOY_ROUTING_MODE | 2. deploy/docker-compose.yml (<3.5GB RAM) | 3. K8s Helm charts + HPA on websocket_active_connections'],
+  ['SDR-04', 'Distributed Scale (100k)', 'NLB L4 Ingress & Envoy Connection Rate Limiting', 'High', 'Backlog', 'Maaz Ahmed', '1. AWS NLB L4 TCP pass-through | 2. Envoy TLS 1.3 offloading | 3. Token-bucket 1000 conn/s per Envoy pod | 4. 300s idle timeout + 30s TCP keepalive'],
+  ['SDR-05', 'Cloud IDE & Sandbox', 'Off-Hot-Path Containerized Workspace & Sandboxed Runner', 'Highest', 'Backlog', 'Omer Siddiqui', '1. BullMQ code-execution-jobs queue | 2. Docker runner worker with cgroups (1 vCPU, 512MB, 128 PIDs, block 169.254.169.254) | 3. Stream execution:output:{jobId}'],
+  ['FR-58', 'Cloud IDE & Sandbox', 'GitHub OAuth & Repository Cloning Pipeline', 'High', 'Backlog', 'Omer Siddiqui', '1. GitHub OAuth 2.0 (read:user, repo) with AES-256-GCM token storage | 2. Paginated Repo Explorer modal | 3. Streaming git clone --depth 1 progress'],
+  ['FR-59', 'Cloud IDE & Sandbox', 'Persistent Interactive Web Terminal (xterm.js + PTY)', 'Highest', 'Backlog', 'Omer Siddiqui', '1. node-pty /bin/bash spawn (TERM=xterm-256color) | 2. Bi-directional WS + pty.resize() | 3. 50KB circular reconnect replay buffer'],
+  ['FR-60', 'Code Intelligence & Git', 'Language Server Protocol (LSP) & Code Intelligence', 'High', 'Backlog', 'Hamza Tanveer', '1. Decoupled TS & Pyright LSP worker container | 2. Monaco JSON-RPC 2.0 WS bridge | 3. Completion, hover (<100ms), definition, diagnostics (<250ms)'],
+  ['FR-61', 'Code Intelligence & Git', 'Visual Source Control (Git UI & Diff Viewer)', 'Medium', 'Backlog', 'Omer Siddiqui', '1. Background git status --porcelain watcher (<500ms) | 2. Monaco createDiffEditor side-by-side viewer | 3. Stage & commit UI actions'],
+  ['FR-62', 'Code Intelligence & Git', 'Live Port Forwarding & Web Application Preview', 'Medium', 'Backlog', 'Maaz Ahmed', '1. Inspect /proc/net/tcp for listening container ports | 2. Proxy https://{port}-{roomId}.preview.collabide.dev | 3. Embedded preview iframe with HMR'],
+  ['NFR-56', 'C100K & Observability', 'Virtualized & Lazy-Loaded Monorepo File Tree', 'High', 'Backlog', 'Omer Siddiqui', '1. Shallow GET /api/fs/tree?path= API | 2. react-window / @tanstack/react-virtual UI | 3. Enforce <=100 DOM nodes & <40MB RAM for 50k files'],
+  ['NFR-58', 'C100K & Observability', 'Native Binary Yjs Protocol & Priority Backpressure', 'Highest', 'Backlog', 'Hamza Tanveer', '1. Pure Uint8Array opcode 0x2 frames | 2. Disable perMessageDeflate under high scale (~80% CPU saved) | 3. 10-15Hz cursor throttle + drop when bufferedAmount > 64KB'],
+  ['NFR-59', 'C100K & Observability', 'Two-Tier Sync State & Debounced Snapshot Flusher', 'Highest', 'Backlog', 'Hamza Tanveer', '1. Hot WSSharedDoc + append-only updatesBuffer | 2. 10s BulkWrite flusher | 3. Compaction every 50 updates / 5m | 4. 15s preStop SIGTERM flush'],
+  ['NFR-60', 'C100K & Observability', 'Linux Kernel C100K Parameter Tuning & Pod Quotas', 'Highest', 'Backlog', 'Maaz Ahmed', '1. nofile=1048576 & file-max=2097152 | 2. somaxconn/backlog=65535 | 3. tcp_rmem/wmem & tcp_tw_reuse | 4. Pod 512Mi-1Gi (~2,500 conns/pod x 40 pods)'],
+  ['NFR-61', 'C100K & Observability', 'Reconnect Storm Resiliency & State-Vector Resync', 'Highest', 'Backlog', 'Hamza Tanveer', '1. Decorrelated Jitter backoff (1s-30s) | 2. SyncStep1 state-vector diff (<2KB payload) | 3. system:pod_draining 10s staged migration'],
+  ['NFR-62', 'C100K & Observability', 'Distributed 100k Load Generator & Observability Pipeline', 'Highest', 'Backlog', 'Maaz Ahmed', '1. 10x distributed k6 runners (10k VUs each) | 2. prom-client /metrics gauges & latency histograms | 3. Grafana 100k plateau dashboard'],
 ];
 
 async function main() {
@@ -205,11 +205,11 @@ async function main() {
     };
   });
 
-  // Sheet 1: Epics Summary
+  // Sheet 1: Epics Summary (Unified Backlog)
   const epicGroups = new Map();
   for (const s of phase1Stories) {
     if (!epicGroups.has(s.epic)) {
-      epicGroups.set(s.epic, { phase: 'Phase 1 (SRS v1.2)', total: 0, done: 0, review: 0, backlog: 0, owners: new Set() });
+      epicGroups.set(s.epic, { total: 0, done: 0, review: 0, backlog: 0, owners: new Set() });
     }
     const g = epicGroups.get(s.epic);
     g.total++;
@@ -218,10 +218,10 @@ async function main() {
     else g.backlog++;
     g.owners.add(s.owner);
   }
-  for (const p2 of PHASE2_STORIES) {
+  for (const p2 of REMAINING_BACKLOG_STORIES) {
     const ep = p2[1];
     if (!epicGroups.has(ep)) {
-      epicGroups.set(ep, { phase: 'Phase 2 (SRS v2.0)', total: 0, done: 0, review: 0, backlog: 0, owners: new Set() });
+      epicGroups.set(ep, { total: 0, done: 0, review: 0, backlog: 0, owners: new Set() });
     }
     const g = epicGroups.get(ep);
     g.total++;
@@ -231,23 +231,23 @@ async function main() {
   }
 
   const sheet1Rows = [
-    ['Epic Name', 'Phase', 'Total Stories', 'Done (main)', 'In Review (PR)', 'Backlog', 'Completion %', 'Contributors'],
+    ['Epic Name', 'Total Stories', 'Done (main)', 'In Review (PR)', 'Backlog', 'Progress %', 'Contributors'],
   ];
   for (const [name, g] of epicGroups.entries()) {
     const pct = g.total ? Math.round(((g.done + g.review) / g.total) * 100) + '%' : '0%';
-    sheet1Rows.push([name, g.phase, g.total, g.done, g.review, g.backlog, pct, Array.from(g.owners).join(', ')]);
+    sheet1Rows.push([name, g.total, g.done, g.review, g.backlog, pct, Array.from(g.owners).join(', ')]);
   }
 
-  // Sheet 2: Phase 1 User Stories & Tasks
+  // Sheet 2: Completed & Active PR User Stories & Tasks
   const sheet2Rows = [
-    ['Req ID', 'Epic Link', 'User Story Summary', 'Priority', 'Target', 'Scrumban Status', 'Git Branch', 'Lead Contributor', 'Decomposed Scrumban Tasks', 'Acceptance / Description'],
-    ...phase1Stories.map((s) => [s.reqId, s.epic, s.summary, s.priority, s.target, s.status, s.branch, s.owner, s.tasks, s.description]),
+    ['Req ID', 'Epic Link', 'User Story Summary', 'Priority', 'Scrumban Status', 'Git Branch', 'Lead Contributor', 'Decomposed Scrumban Tasks', 'Acceptance / Description'],
+    ...phase1Stories.map((s) => [s.reqId, s.epic, s.summary, s.priority, s.status, s.branch, s.owner, s.tasks, s.description]),
   ];
 
-  // Sheet 3: Phase 2 User Stories & Tasks (SRS v2.0)
+  // Sheet 3: Remaining Backlog Stories & Tasks
   const sheet3Rows = [
     ['Req ID', 'Epic Link', 'User Story / System Requirement', 'Priority', 'Scrumban Status', 'Lead Owner', 'Decomposed Implementation Tasks'],
-    ...PHASE2_STORIES,
+    ...REMAINING_BACKLOG_STORIES,
   ];
 
   // Sheet 4: Combined Jira CSV Import Ready
@@ -255,13 +255,13 @@ async function main() {
     ['Issue Type', 'Summary', 'Description', 'Epic Name', 'Epic Link', 'Priority', 'Status', 'Assignee'],
   ];
   for (const [name, g] of epicGroups.entries()) {
-    jiraImportRows.push(['Epic', name, `${g.phase} Epic covering ${g.total} stories`, name, '', 'High', g.backlog === g.total ? 'Backlog' : 'In Progress', '']);
+    jiraImportRows.push(['Epic', name, `CollabIDE Epic covering ${g.total} stories`, name, '', 'High', g.backlog === g.total ? 'Backlog' : 'In Progress', '']);
   }
   for (const s of phase1Stories) {
     jiraImportRows.push(['Story', s.summary, `${s.description} | Tasks: ${s.tasks}`, '', s.epic, s.priority, s.status, s.owner]);
   }
-  for (const p2 of PHASE2_STORIES) {
-    jiraImportRows.push(['Story', `${p2[0]}: ${p2[2]}`, `Phase 2 SRS v2.0 | Tasks: ${p2[6]}`, '', p2[1], p2[3], p2[4], p2[5]]);
+  for (const p2 of REMAINING_BACKLOG_STORIES) {
+    jiraImportRows.push(['Story', `${p2[0]}: ${p2[2]}`, `Tasks: ${p2[6]}`, '', p2[1], p2[3], p2[4], p2[5]]);
   }
 
   // Write clean CSV
@@ -292,8 +292,8 @@ async function main() {
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
   <sheets>
     <sheet name="Epics Summary" sheetId="1" r:id="rId1"/>
-    <sheet name="Phase 1 Stories &amp; Tasks" sheetId="2" r:id="rId2"/>
-    <sheet name="Phase 2 SRS v2.0 Stories" sheetId="3" r:id="rId3"/>
+    <sheet name="Completed &amp; PR Stories" sheetId="2" r:id="rId2"/>
+    <sheet name="Remaining Backlog Stories" sheetId="3" r:id="rId3"/>
     <sheet name="Jira Import Ready" sheetId="4" r:id="rId4"/>
   </sheets>
 </workbook>`);
@@ -338,8 +338,8 @@ async function main() {
   </cellXfs>
 </styleSheet>`);
 
-  zip.file('xl/worksheets/sheet1.xml', buildSheetXml(sheet1Rows, [28, 22, 14, 14, 15, 12, 14, 34]));
-  zip.file('xl/worksheets/sheet2.xml', buildSheetXml(sheet2Rows, [12, 24, 38, 12, 14, 18, 36, 18, 52, 60]));
+  zip.file('xl/worksheets/sheet1.xml', buildSheetXml(sheet1Rows, [28, 14, 14, 15, 12, 14, 34]));
+  zip.file('xl/worksheets/sheet2.xml', buildSheetXml(sheet2Rows, [12, 24, 38, 12, 18, 36, 18, 52, 60]));
   zip.file('xl/worksheets/sheet3.xml', buildSheetXml(sheet3Rows, [12, 26, 44, 12, 26, 18, 64]));
   zip.file('xl/worksheets/sheet4.xml', buildSheetXml(jiraImportRows, [12, 42, 62, 26, 26, 12, 20, 18]));
 
@@ -347,11 +347,11 @@ async function main() {
   fs.writeFileSync(OUT_XLSX, outBuf);
 
   console.log('=== Scrumban Jira Excel & CSV Generation Complete ===');
-  console.log(`Phase 1 Stories: ${phase1Stories.length} (from jira_scrumban_import.csv)`);
-  console.log(`Phase 2 Stories: ${PHASE2_STORIES.length} (from SRS v2.0)`);
-  console.log(`Total Epics:     ${epicGroups.size}`);
-  console.log(`Excel Output:    ${path.relative(REPO_ROOT, OUT_XLSX).replace(/\\/g, '/')} (${(outBuf.length / 1024).toFixed(1)} KB)`);
-  console.log(`CSV Output:      ${path.relative(REPO_ROOT, OUT_CSV).replace(/\\/g, '/')}`);
+  console.log(`Completed/PR Stories: ${phase1Stories.length} (from jira_scrumban_import.csv)`);
+  console.log(`Remaining Stories:    ${REMAINING_BACKLOG_STORIES.length}`);
+  console.log(`Total Unified Epics:  ${epicGroups.size}`);
+  console.log(`Excel Output:         ${path.relative(REPO_ROOT, OUT_XLSX).replace(/\\/g, '/')} (${(outBuf.length / 1024).toFixed(1)} KB)`);
+  console.log(`CSV Output:           ${path.relative(REPO_ROOT, OUT_CSV).replace(/\\/g, '/')}`);
 }
 
 main().catch((err) => {
