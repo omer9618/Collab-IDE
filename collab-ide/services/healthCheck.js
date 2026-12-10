@@ -16,6 +16,7 @@
  */
 
 const defaultMongoose = require('mongoose');
+const { defaultWireTelemetry } = require('../modules/websocket-relay/wireTelemetry');
 
 /**
  * Formats a byte quantity into a human-readable megabyte string.
@@ -139,6 +140,7 @@ function getHealthMetrics(options = {}) {
     roomIsolation: {
       rooms: roomIsolationDiagnostics,
     },
+    wireProtocol: defaultWireTelemetry.getSnapshot(),
     database: {
       connected: isDbConnected,
       minPoolSize: resolvedMinPool,

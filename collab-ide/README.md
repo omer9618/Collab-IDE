@@ -51,3 +51,17 @@ To survive 100k-scale reconnect storms without saturating MongoDB or Redis, WebS
 - **Configuration:** See `collab-ide/.env.example` (`TICKET_SIGNING_ALG`, `TICKET_CLOCK_TOLERANCE_SECONDS`, `DATA_PLANE_ONLY`, `TICKET_JWKS_PATH`, `ALLOW_QUERY_TICKET`). POSIX pods hot-reload `TICKET_JWKS_PATH` on `SIGHUP`.
 - **Verification Suites:** `node collab-ide/test/test_sdr01_control_data_plane_tickets.js` and `node frontend/test/test_sdr01_realtime_ticket_client.js`.
 
+## Phase 2 Architecture — Canonical 9-Byte Multiplexed Binary Wire Protocol (`ARCH-01`)
+
+All `/ws/v3` (Realtime Sync Tunnel) and `/sandbox/v3` (Workspace Compute Tunnel) traffic uses a fixed 9-byte big-endian binary header with `perMessageDeflate: false`:
+
+```text
+[ Byte 0: channelId (u8 0x00–0x0A) | Bytes 1..4: streamId (u32 BE) | Bytes 5..8: payloadLen (u32 BE) | Bytes 9..: payload ]
+```
+
+- **Channels (`0x00`–`0x0A`):** `0x00` Heartbeat PING/PONG + 8B timestamp (`collab_sync_roundtrip_latency_ms`), `0x01` CRDT Sync (Class 1 Guaranteed), `0x02` Awareness (Class 3 Droppable > 64KB), `0x03` Chat (Class 1), `0x04` PTY (Class 2), `0x05` LSP (Class 2), `0x06` DAP (Class 2), `0x07` Agent Events (Class 2), `0x08` Browser CDP (Class 3), `0x09` Control (Class 1), `0x0A` VFS/ExtHost RPC (Class 2).
+- **Codecs & Clients:** Backend zero-copy codec ([wireProtocol.js](modules/websocket-relay/wireProtocol.js)), Prometheus telemetry collector ([wireTelemetry.js](modules/websocket-relay/wireTelemetry.js)), browser-native `DataView` codec (`frontend/src/services/wireProtocol.js`), and multiplexed client (`frontend/src/services/multiplexedClient.js`).
+- **Observability:** `GET /metrics` exports Prometheus 0.0.4 counters and the `collab_sync_roundtrip_latency_ms` histogram; `GET /health` includes live `wireProtocol` diagnostics.
+- **Verification Suites:** `node collab-ide/test/test_arch01_binary_wire_protocol.js` and `node frontend/test/test_arch01_wire_protocol_client.js`.
+
+

@@ -41,6 +41,7 @@ function extractRoomIdFromUrl(parsedUrl) {
   }
   const cleanPath = parsedUrl.pathname
     .replace(/^\/ws\/v3\/?/, '/')
+    .replace(/^\/sandbox\/v3\/?/, '/')
     .replace(/^\/ws\/?/, '/');
   return cleanPath.replace(/^\/+/, '').replace(/\/+$/, '');
 }

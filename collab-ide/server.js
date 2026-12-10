@@ -55,6 +55,7 @@ const { Room } = rooms.models;
 const { publicKey, ticketKeyring } = auth.keys;
 const { verifyWsTicket } = auth.ticketAuth;
 const { createSocketIoTicketMiddleware } = websocketRelay.authGuard;
+const { defaultWireTelemetry } = websocketRelay.wireTelemetry;
 const { createHealthRouter, getHealthMetrics } = infrastructure.health;
 const { errorHandler, notFoundHandler } = infrastructure.errorHandler;
 const { csrfProtection } = infrastructure.csrf;
@@ -202,6 +203,13 @@ if (fs.existsSync(distPath)) {
 app.get('/.well-known/jwks.json', (req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=30');
   res.json(ticketKeyring.getPublicJwks());
+});
+
+// Prometheus Telemetry Exposition Endpoint (ARCH-01-V3, NFR-62)
+app.get('/metrics', (req, res) => {
+  res.setHeader('Content-Type', 'text/plain; version=0.0.4; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(defaultWireTelemetry.toPrometheusText());
 });
 
 // Register REST Routes (Modular architecture NFR-48)

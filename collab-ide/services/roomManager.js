@@ -38,6 +38,19 @@ const Room = require('../models/Room');
 const logger = require('../utils/logger');
 const { evaluateUpdate, trimChatHistory, CHAT_TRIM_ORIGIN } = require('./yjsUpdateGuard');
 const { deriveCapabilities } = require('../utils/ticketAuth');
+const {
+  CHANNELS,
+  TUNNEL,
+  resolveWireConfig,
+  encodeFrame,
+  decodeFrame,
+  decodeHeartbeatPayload,
+  decodeJsonPayload,
+  encodePongFrame,
+  encodeControlFrame,
+  sendFramed,
+  defaultWireTelemetry,
+} = require('../modules/websocket-relay/wireProtocol');
 
 // Maximum payload size per WebSocket frame (512KB) to prevent memory allocation spikes
 const MAX_WS_FRAME_BYTES = 512 * 1024;
@@ -265,6 +278,8 @@ class RoomSession {
     ws.caps = new Set(resolvedCaps);
     ws.tier = meta.tier || 'free';
     ws.authMode = meta.authMode || 'legacy';
+    ws.wireMode = meta.wireMode || 'legacy';
+    ws.tunnel = meta.tunnel || TUNNEL.REALTIME;
     ws.ticketJti = meta.jti || null;
     ws.ticketExp = meta.ticketExp || null;
     ws.data = {
@@ -276,6 +291,8 @@ class RoomSession {
       jti: ws.ticketJti,
       exp: ws.ticketExp,
       authMode: ws.authMode,
+      wireMode: ws.wireMode,
+      tunnel: ws.tunnel,
     };
     ws.isAlive = true;
 
@@ -356,28 +373,96 @@ class RoomSession {
   /**
    * Relays data strictly to other clients within this room's client set.
    * NFR-52: Never loops over clients from any other room.
+   * ARCH-01: Seamlessly bridges legacy raw lib0 frames to v3 9-byte multiplexed peers.
    *
    * @param {WebSocket} senderWs - Source WebSocket to exclude from relay
    * @param {string|Buffer|Uint8Array} data - Payload to relay
    * @param {boolean} [isBinary=false] - Whether payload is binary
    */
   relay(senderWs, data, isBinary = false) {
+    let v3ChannelId = null;
+    let preEncodedV3 = null;
+    const wireCfg = resolveWireConfig();
+
+    if (isBinary && data && (data.length || data.byteLength) > 0) {
+      const firstByte = data[0];
+      v3ChannelId = firstByte === 1 ? CHANNELS.AWARENESS : CHANNELS.CRDT_SYNC;
+    }
+
     for (const client of this.clients) {
       if (client !== senderWs && client.readyState === WebSocket.OPEN) {
-        this.safeSend(client, data, isBinary);
+        if (client.wireMode === 'v3' && v3ChannelId !== null) {
+          if (!preEncodedV3) {
+            preEncodedV3 = encodeFrame(v3ChannelId, 0, data);
+          }
+          sendFramed(client, v3ChannelId, 0, null, {
+            preEncodedFrame: preEncodedV3,
+            telemetry: defaultWireTelemetry,
+            config: wireCfg,
+          });
+        } else {
+          this.safeSend(client, data, isBinary);
+        }
+      }
+    }
+  }
+
+  /**
+   * Relays a canonical 9-byte multiplexed binary frame across room peers (ARCH-01).
+   * Pre-encodes the v3 frame once for O(1) framing overhead across 1-to-N fan-out,
+   * enforces Class 3 (> 64KB) backpressure shedding on Awareness, and bridges
+   * CRDT/Awareness payloads cleanly to any legacy `/ws/:uuid` peers in the same room.
+   *
+   * @param {WebSocket|null} senderWs
+   * @param {number} channelId
+   * @param {number} streamId
+   * @param {Buffer|Uint8Array} payload
+   * @param {object} [options={}]
+   */
+  relayWire(senderWs, channelId, streamId, payload, options = {}) {
+    const wireCfg = options.config || resolveWireConfig();
+    const telemetry = options.telemetry !== undefined ? options.telemetry : defaultWireTelemetry;
+    const preEncoded = encodeFrame(channelId, streamId, payload);
+    const canBridgeToLegacy =
+      channelId === CHANNELS.CRDT_SYNC || channelId === CHANNELS.AWARENESS;
+
+    for (const client of this.clients) {
+      if (client === senderWs || client.readyState !== WebSocket.OPEN) continue;
+      if (client.wireMode === 'v3') {
+        sendFramed(client, channelId, streamId, null, {
+          preEncodedFrame: preEncoded,
+          telemetry,
+          config: wireCfg,
+        });
+      } else if (canBridgeToLegacy) {
+        this.safeSend(client, payload, true);
       }
     }
   }
 
   /**
    * Broadcasts a text control message (e.g. JSON) to all connected clients in this room.
+   * V3 clients receive the payload framed on Channel 0x09 (CONTROL).
    *
    * @param {string} message - JSON string to broadcast
    */
   broadcastText(message) {
+    let preEncodedControl = null;
+    const wireCfg = resolveWireConfig();
     for (const client of this.clients) {
       if (client.readyState === WebSocket.OPEN) {
-        this.safeSend(client, message, false);
+        if (client.wireMode === 'v3') {
+          if (!preEncodedControl) {
+            preEncodedControl = encodeFrame(CHANNELS.CONTROL, 0, message);
+          }
+          sendFramed(client, CHANNELS.CONTROL, 0, null, {
+            preEncodedFrame: preEncodedControl,
+            telemetry: defaultWireTelemetry,
+            config: wireCfg,
+          });
+        } else {
+          this.safeSend(client, message, false);
+        }
       }
     }
   }
@@ -393,6 +478,10 @@ class RoomSession {
   updateUserRole(userId, newRole, explicitCaps = null) {
     const targetId = userId.toString();
     const nextCaps = Array.isArray(explicitCaps) ? explicitCaps : deriveCapabilities(newRole);
+    const controlEvent = { type: 'role_update', role: newRole, caps: nextCaps };
+    let v3Frame = null;
+    const wireCfg = resolveWireConfig();
+
     for (const client of this.clients) {
       if (client.userId === targetId) {
         client.role = newRole;
@@ -401,7 +490,16 @@ class RoomSession {
           client.data.role = newRole;
           client.data.caps = [...nextCaps];
         }
-        this.safeSend(client, JSON.stringify({ type: 'role_update', role: newRole, caps: nextCaps }));
+        if (client.wireMode === 'v3') {
+          if (!v3Frame) v3Frame = encodeControlFrame(controlEvent, 0);
+          sendFramed(client, CHANNELS.CONTROL, 0, null, {
+            preEncodedFrame: v3Frame,
+            telemetry: defaultWireTelemetry,
+            config: wireCfg,
+          });
+        } else {
+          this.safeSend(client, JSON.stringify(controlEvent));
+        }
         logger.audit('ROLE_UPDATED', { userId: targetId, roomId: this.roomUuid, newRole });
       }
     }
@@ -480,6 +578,12 @@ class RoomSession {
       const dataLength = rawData ? (rawData.length || rawData.byteLength || 0) : 0;
       this.bytesReceived += dataLength;
       this.touchActivity();
+
+      // Dispatch canonical 9-byte multiplexed binary protocol connections (ARCH-01)
+      if (ws.wireMode === 'v3') {
+        this.handleV3Message(ws, rawData, isBinary);
+        return;
+      }
 
       // Non-binary frames reserved for future text control messages
       if (!isBinary) {
@@ -592,14 +696,212 @@ class RoomSession {
       });
 
       // Transmit error feedback to offending socket without crashing room or server
-      this.safeSend(
-        ws,
-        JSON.stringify({
-          type: 'error',
-          code: 'SYNC_PROCESSING_ERROR',
-          message: 'Unable to process collaborative update. Please try again.',
-        })
-      );
+      const errObj = {
+        type: 'error',
+        code: 'SYNC_PROCESSING_ERROR',
+        message: 'Unable to process collaborative update. Please try again.',
+      };
+      if (ws && ws.wireMode === 'v3') {
+        sendFramed(ws, CHANNELS.CONTROL, 0, null, {
+          preEncodedFrame: encodeControlFrame(errObj, 0),
+          telemetry: defaultWireTelemetry,
+          config: resolveWireConfig(),
+        });
+      } else {
+        this.safeSend(ws, JSON.stringify(errObj));
+      }
+    }
+  }
+
+  /**
+   * Canonical 9-Byte Multiplexed Binary Wire Protocol handler (`/ws/v3`, ARCH-01).
+   * Enforces tunnel isolation, channel caps, 0x00 heartbeat PING/PONG + RTT telemetry,
+   * write-barrier RBAC on 0x01 CRDT Sync, Class 3 (> 64KB) backpressure shedding on 0x02 Awareness,
+   * capability-checked 0x03 Chat, and 0x09 Control error reporting.
+   *
+   * @param {WebSocket} ws
+   * @param {Buffer|ArrayBuffer|Buffer[]} rawData
+   * @param {boolean} isBinary
+   */
+  handleV3Message(ws, rawData, isBinary) {
+    const wireCfg = resolveWireConfig();
+
+    const sendV3Error = (code, message) => {
+      sendFramed(ws, CHANNELS.CONTROL, 0, null, {
+        preEncodedFrame: encodeControlFrame({ type: 'error', code, message }, 0),
+        telemetry: defaultWireTelemetry,
+        config: wireCfg,
+      });
+    };
+
+    if (!isBinary) {
+      defaultWireTelemetry.recordDrop('unknown', 'malformed');
+      sendV3Error('FRAME_NON_BINARY', 'Canonical /ws/v3 connections require 9-byte binary frames.');
+      return;
+    }
+
+    if (!this.checkRateLimit(ws)) {
+      defaultWireTelemetry.recordDrop('unknown', 'rate_limit');
+      return;
+    }
+
+    const tunnel = ws.tunnel || TUNNEL.REALTIME;
+    const maxBytes = tunnel === TUNNEL.SANDBOX
+      ? wireCfg.maxSandboxPayloadBytes
+      : wireCfg.maxRealtimePayloadBytes;
+
+    const decoded = decodeFrame(rawData, { tunnel, maxPayloadBytes: maxBytes });
+    if (!decoded.ok) {
+      const reason =
+        decoded.errorCode === 'FRAME_WRONG_TUNNEL' ? 'wrong_tunnel'
+        : decoded.errorCode === 'FRAME_PAYLOAD_TOO_LARGE' ? 'oversized'
+        : 'malformed';
+      defaultWireTelemetry.recordDrop(decoded.channelName || 'unknown', reason);
+      sendV3Error(decoded.errorCode, decoded.error);
+      return;
+    }
+
+    defaultWireTelemetry.recordFrame('in', decoded.meta.name, decoded.totalBytes, decoded.meta.priority);
+
+    // ── Channel 0x00: Binary Heartbeat PING/PONG & RTT Telemetry ─────────────
+    if (decoded.channelId === CHANNELS.HEARTBEAT) {
+      const hb = decodeHeartbeatPayload(decoded.payload);
+      if (!hb.ok) {
+        defaultWireTelemetry.recordDrop('heartbeat', 'malformed');
+        sendV3Error(hb.errorCode, hb.error);
+        return;
+      }
+      if (hb.isPing) {
+        const pongFrame = encodePongFrame(hb.timestampMs, decoded.streamId);
+        sendFramed(ws, CHANNELS.HEARTBEAT, decoded.streamId, null, {
+          preEncodedFrame: pongFrame,
+          telemetry: defaultWireTelemetry,
+          config: wireCfg,
+        });
+      } else if (hb.isPong) {
+        const rttMs = Math.max(0, Date.now() - hb.timestampMs);
+        defaultWireTelemetry.recordRttMs(rttMs);
+      }
+      return;
+    }
+
+    // ── Channel 0x01: Guaranteed Raw Yjs CRDT Sync ───────────────────────────
+    if (decoded.channelId === CHANNELS.CRDT_SYNC) {
+      if (decoded.payloadLen === 0) return;
+
+      // Aligned Uint8Array copy for safe lib0 decoding & Yjs mutation
+      const cleanData = new Uint8Array(decoded.payloadLen);
+      cleanData.set(decoded.payload);
+
+      let touchesChat = false;
+      const isWrite =
+        cleanData.length > 1 && cleanData[0] === 0 && (cleanData[1] === 1 || cleanData[1] === 2);
+
+      if (isWrite) {
+        const decoder = decoding.createDecoder(cleanData);
+        decoding.readVarUint(decoder); // messageSync (0)
+        decoding.readVarUint(decoder); // sync type (1 | 2)
+        const extractedUpdate = decoding.readVarUint8Array(decoder);
+        const effectiveRole =
+          ws.caps instanceof Set && !ws.caps.has('crdt:write') ? 'Viewer' : ws.role;
+        const verdict = evaluateUpdate(extractedUpdate, this.ydoc, {
+          roomUuid: this.roomUuid,
+          role: effectiveRole,
+          userId: ws.userId,
+          displayName: ws.displayName,
+        });
+
+        if (!verdict.allowed) {
+          defaultWireTelemetry.recordDrop('crdt_sync', 'unauthorized');
+          logger.warn('Rejected v3 collaborative update: ' + verdict.reason, {
+            userId: ws.userId,
+            roomId: this.roomUuid,
+            role: ws.role,
+          });
+          return;
+        }
+        touchesChat = verdict.touchesChat;
+      }
+
+      if (cleanData[0] === 0) {
+        const decoder = decoding.createDecoder(cleanData);
+        decoding.readVarUint(decoder);
+
+        const encoder = encoding.createEncoder();
+        encoding.writeVarUint(encoder, 0);
+        syncProtocol.readSyncMessage(decoder, encoder, this.ydoc, ws);
+
+        if (encoding.length(encoder) > 1) {
+          sendFramed(ws, CHANNELS.CRDT_SYNC, decoded.streamId, encoding.toUint8Array(encoder), {
+            telemetry: defaultWireTelemetry,
+            config: wireCfg,
+          });
+        }
+      }
+
+      this.relayWire(ws, CHANNELS.CRDT_SYNC, decoded.streamId, cleanData, { config: wireCfg });
+
+      if (this.pubsubAdapter && cleanData.length > 0) {
+        this.pubsubAdapter.publish(this.pubsubChannel, {
+          originNodeId: this.nodeId,
+          type: 'yjs_update',
+          payload: cleanData,
+        });
+      }
+
+      if (touchesChat) {
+        trimChatHistory(this.ydoc, this.roomUuid);
+      }
+      return;
+    }
+
+    // ── Channel 0x02: Droppable (> 64KB) Binary Awareness ────────────────────
+    if (decoded.channelId === CHANNELS.AWARENESS) {
+      if (decoded.payloadLen === 0) return;
+      this.relayWire(ws, CHANNELS.AWARENESS, decoded.streamId, decoded.payload, { config: wireCfg });
+      return;
+    }
+
+    // ── Channel 0x03: Guaranteed Persistent Chat / Comment Envelopes ─────────
+    if (decoded.channelId === CHANNELS.CHAT) {
+      if (ws.caps instanceof Set && !ws.caps.has('chat:send')) {
+        defaultWireTelemetry.recordDrop('chat', 'unauthorized');
+        sendV3Error('CHAT_UNAUTHORIZED', 'You do not have permission to send chat messages in this workspace.');
+        return;
+      }
+      const parsed = decodeJsonPayload(decoded.payload, { maxBytes: decoded.meta.defaultMaxPayloadBytes });
+      if (!parsed.ok || !parsed.data || typeof parsed.data !== 'object') {
+        defaultWireTelemetry.recordDrop('chat', 'malformed');
+        sendV3Error(parsed.errorCode || 'CHAT_INVALID_PAYLOAD', parsed.error || 'Malformed chat payload.');
+        return;
+      }
+      // Enforce authoritative server sender identity to prevent client spoofing
+      const sanitizedChat = {
+        ...parsed.data,
+        senderId: ws.userId,
+        roomId: this.roomUuid,
+        serverTs: Date.now(),
+      };
+      const outBuf = Buffer.from(JSON.stringify(sanitizedChat), 'utf8');
+      this.relayWire(ws, CHANNELS.CHAT, decoded.streamId, outBuf, { config: wireCfg });
+      return;
+    }
+
+    // ── Channel 0x09: Control Channel (Client ACK / Reject Spoofed Server Ops)
+    if (decoded.channelId === CHANNELS.CONTROL) {
+      const parsed = decodeJsonPayload(decoded.payload, { maxBytes: decoded.meta.defaultMaxPayloadBytes });
+      if (!parsed.ok || !parsed.data || typeof parsed.data !== 'object') {
+        defaultWireTelemetry.recordDrop('control', 'malformed');
+        sendV3Error(parsed.errorCode || 'CONTROL_INVALID_PAYLOAD', parsed.error || 'Malformed control payload.');
+        return;
+      }
+      const serverOnlyTypes = new Set(['role_update', 'exam_mode', 'pod_draining', 'room_relocate']);
+      if (serverOnlyTypes.has(parsed.data.type)) {
+        defaultWireTelemetry.recordDrop('control', 'unauthorized');
+        sendV3Error('CONTROL_UNAUTHORIZED', `Control event "${parsed.data.type}" may only be issued by the server.`);
+        return;
+      }
+      return;
     }
   }
 

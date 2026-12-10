@@ -44,6 +44,12 @@ const {
   publishRoleRevocation,
 } = require('../modules/websocket-relay/authGuard');
 const { initWebSocketRelay } = require('../modules/websocket-relay');
+const {
+  CHANNELS,
+  encodeFrame,
+  decodeFrame,
+  decodeJsonPayload,
+} = require('../modules/websocket-relay/wireProtocol');
 const { RoomManager } = require('../services/roomManager');
 const { MemoryPubSubAdapter } = require('../services/pubsub');
 
@@ -85,6 +91,13 @@ function connectRawWs(url, protocols = []) {
           messages.push(JSON.parse(data.toString()));
         } catch (_) {
           messages.push(data.toString());
+        }
+      } else {
+        // ARCH-01: decode Channel 0x09 CONTROL binary JSON frames on /ws/v3
+        const decoded = decodeFrame(data);
+        if (decoded.ok && decoded.channelId === CHANNELS.CONTROL) {
+          const parsed = decodeJsonPayload(decoded.payload);
+          if (parsed.ok) messages.push(parsed.data);
         }
       }
     });
@@ -386,7 +399,7 @@ async function runSuite() {
   const clientDoc = new Y.Doc();
   clientDoc.getText(`${demoteRoomId}:main.js`).insert(0, 'const ok = 1;');
   const write1 = Y.encodeStateAsUpdate(clientDoc);
-  connEditor.ws.send(encodeYjsUpdateFrame(write1));
+  connEditor.ws.send(encodeFrame(CHANNELS.CRDT_SYNC, 0, encodeYjsUpdateFrame(write1)));
   await new Promise((r) => setTimeout(r, 40));
 
   const session = testRoomManager.getRoom(demoteRoomId);
@@ -403,7 +416,7 @@ async function runSuite() {
   Y.applyUpdate(clientDoc2, write1);
   clientDoc2.getText(`${demoteRoomId}:main.js`).insert(textBefore.length, ' // HACKED');
   const write2 = Y.encodeStateAsUpdate(clientDoc2, Y.encodeStateVector(clientDoc));
-  connEditor.ws.send(encodeYjsUpdateFrame(write2));
+  connEditor.ws.send(encodeFrame(CHANNELS.CRDT_SYNC, 0, encodeYjsUpdateFrame(write2)));
   await new Promise((r) => setTimeout(r, 50));
 
   const textAfter = session.ydoc.getText(`${demoteRoomId}:main.js`).toString();
@@ -640,9 +653,7 @@ async function runSuite() {
   console.log('\n========================================================================');
   console.log(`📊 SDR-01 Verification Results: ${passed} passed, ${failed} failed`);
   console.log('========================================================================');
-  // Allow Node/undici keep-alive handles one event-loop turn to settle before exit
-  await new Promise((r) => setTimeout(r, 50));
-  process.exit(failed === 0 ? 0 : 1);
+  process.exitCode = failed === 0 ? 0 : 1;
 }
 
 runSuite().catch((err) => {

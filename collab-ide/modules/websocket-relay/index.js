@@ -24,12 +24,21 @@ const defaultLogger = require('../../utils/logger');
 const { publicKey: defaultPublicKey, ticketKeyring: defaultTicketKeyring } = require('../../utils/keys');
 const defaultRoomManager = require('../../services/roomManager');
 const authGuard = require('./authGuard');
+const wireProtocol = require('./wireProtocol');
+const wireTelemetry = require('./wireTelemetry');
 const {
   authenticateUpgradeRequest,
   selectSafeWebSocketProtocol,
   subscribeRoleRevocations,
   ReplayGuard,
 } = authGuard;
+const {
+  CHANNELS,
+  TUNNEL,
+  resolveWireConfig,
+  sendFramed,
+  defaultWireTelemetry,
+} = wireProtocol;
 let DefaultUser;
 let DefaultRoom;
 try {
@@ -264,19 +273,19 @@ function initWebSocketRelay(options = {}) {
       ? () => options.maxWsPerRoom
       : getMaxWsPerRoom;
 
+  const wireConfig = options.wireConfig || resolveWireConfig();
+  const telemetry = options.wireTelemetry || defaultWireTelemetry;
+  const perMessageDeflate =
+    options.perMessageDeflate !== undefined
+      ? options.perMessageDeflate
+      : wireConfig.perMessageDeflate;
+
   // Initialize or adopt WebSocket server with safe subprotocol selector (never echoes ticket.<JWT>)
+  // ARCH-01 & NFR-58: `perMessageDeflate: false` by default on /ws/v3 & /sandbox/v3 hot paths.
   const wss = options.wss || new WebSocket.Server({
     noServer: true,
     handleProtocols: selectSafeWebSocketProtocol,
-    perMessageDeflate: {
-      zlibDeflateOptions: { chunkSize: 1024, memLevel: 7, level: 3 },
-      zlibInflateOptions: { chunkSize: 10 * 1024 },
-      clientNoContextTakeover: true,
-      serverNoContextTakeover: true,
-      serverMaxWindowBits: 10,
-      concurrencyLimit: 10,
-      threshold: 1024,
-    },
+    perMessageDeflate,
   });
   const activeDocs = createActiveDocsProxy(manager);
 
@@ -379,6 +388,17 @@ function initWebSocketRelay(options = {}) {
         return;
       }
 
+      // Determine wire protocol version & tunnel isolation domain (ARCH-01)
+      const isV3RealtimePath =
+        parsedUrl.pathname === '/ws/v3' ||
+        parsedUrl.pathname.startsWith('/ws/v3/') ||
+        parsedUrl.searchParams.get('wire') === 'v3';
+      const isV3SandboxPath =
+        parsedUrl.pathname === '/sandbox/v3' ||
+        parsedUrl.pathname.startsWith('/sandbox/v3/');
+      const wireMode = isV3RealtimePath || isV3SandboxPath ? 'v3' : 'legacy';
+      const tunnel = isV3SandboxPath ? TUNNEL.SANDBOX : TUNNEL.REALTIME;
+
       // Authoritative server-verified metadata onto request context (0 DB calls on ticket path)
       request.user = authResult.user;
       request.role = authResult.role;
@@ -389,6 +409,8 @@ function initWebSocketRelay(options = {}) {
         jti: authResult.jti,
         ticketExp: authResult.ticketExp,
         authMode: authResult.authMode,
+        wireMode,
+        tunnel,
       };
 
       // Complete protocol upgrade
@@ -467,21 +489,40 @@ function initWebSocketRelay(options = {}) {
     const roomSession = await manager.getOrCreateRoom(roomUuid);
     roomSession.addClient(ws, user, role, req.ticketMeta || {});
 
+    const trackV3Disconnect = () => {
+      if (ws._v3Counted) {
+        ws._v3Counted = false;
+        telemetry.adjustActiveV3Sockets(-1);
+      }
+    };
+    if (ws.wireMode === 'v3') {
+      ws._v3Counted = true;
+      telemetry.adjustActiveV3Sockets(1);
+    }
+
     if (log && log.info) {
       log.info('Collaborator connected to workspace', {
         userId: user?._id,
         roomId: roomUuid,
         role,
         authMode: req.ticketMeta?.authMode || 'legacy',
+        wireMode: ws.wireMode,
       });
     }
 
     // Touch room activity (FR-14 — throttled per-room & skipped in Data-Plane-Only mode)
     touchRoomActivity(roomUuid, { Room: RoomModel, logger: log, skipDbActivityTouch });
 
-    // Send initial Sync Step 1 frame
+    // Send initial Sync Step 1 frame (framed on Channel 0x01 for /ws/v3, raw lib0 for legacy)
     const step1Payload = createSyncStep1Message(roomSession.ydoc);
-    roomSession.safeSend(ws, step1Payload, true);
+    if (ws.wireMode === 'v3' && ws.tunnel === TUNNEL.REALTIME) {
+      sendFramed(ws, CHANNELS.CRDT_SYNC, 0, step1Payload, {
+        telemetry,
+        config: wireConfig,
+      });
+    } else if (ws.wireMode !== 'v3') {
+      roomSession.safeSend(ws, step1Payload, true);
+    }
 
     // Route messages into room session boundary (flush frames buffered during room load)
     roomSessionRef = roomSession;
@@ -491,6 +532,7 @@ function initWebSocketRelay(options = {}) {
 
     // Handle client disconnect
     ws.on('close', async () => {
+      trackV3Disconnect();
       if (log && log.info) {
         log.info('Collaborator disconnected from workspace', { userId: user?._id, roomId: roomUuid });
       }
@@ -501,6 +543,7 @@ function initWebSocketRelay(options = {}) {
 
     // Handle socket errors
     ws.on('error', (err) => {
+      trackV3Disconnect();
       if (log && log.error) {
         log.error('WS error: ' + err.message, { userId: ws.userId, roomId: ws.roomUuid });
       }
@@ -543,6 +586,10 @@ function initWebSocketRelay(options = {}) {
     ticketKeyring: keyring,
     replayGuard,
     authGuard,
+    wireProtocol,
+    wireTelemetry: telemetry,
+    wireConfig,
+    perMessageDeflate,
     getMaxWsPerRoom: resolveMaxWs,
     createSyncStep1Message,
     touchRoomActivity: (uuid) => touchRoomActivity(uuid, { Room: RoomModel, logger: log, skipDbActivityTouch }),
@@ -576,6 +623,8 @@ module.exports = {
   createWebSocketRelay: initWebSocketRelay,
   verifyUpgradeToken,
   authGuard,
+  wireProtocol,
+  wireTelemetry,
   getMaxWsPerRoom,
   createSyncStep1Message,
   touchRoomActivity,
