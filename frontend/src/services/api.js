@@ -11,9 +11,11 @@
  * - Public API wrappers for Authentication, Workspace Rooms, Code Execution, and Voice Signalling
  */
 
-const API_BASE = window.location.origin.includes('localhost') || window.location.origin.includes('127.0.0.1')
-  ? '/api' 
-  : (import.meta.env.VITE_BACKEND_URL ? `${import.meta.env.VITE_BACKEND_URL}/api` : '/api');
+const hasWindowOrigin = typeof window !== 'undefined' && window.location && typeof window.location.origin === 'string';
+const viteBackendUrl = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_BACKEND_URL) || '';
+const API_BASE = !hasWindowOrigin || window.location.origin.includes('localhost') || window.location.origin.includes('127.0.0.1')
+  ? '/api'
+  : (viteBackendUrl ? `${viteBackendUrl}/api` : '/api');
 
 let accessToken = null;
 let refreshTimeoutId = null;
@@ -933,5 +935,22 @@ export async function forceRoomSnapshot(uuid) {
   const res = await request(`/rooms/${uuid}/snapshot`, { method: 'POST' });
   const data = await safeJson(res);
   if (!res.ok) throw new Error(data.message || 'Failed to save room snapshot');
+  return data;
+}
+
+/**
+ * Requests a short-lived (60s) zero-PII EdDSA/RS256 Data Plane WebSocket ticket (SDR-01.1).
+ *
+ * @async
+ * @function requestRoomTicket
+ * @param {string} uuid - Room / workspace UUID
+ * @returns {Promise<{ ticket: string, expiresIn: number, expiresAt: string, roomId: string, role: string, caps: string[], alg: string, kid: string, protocol: string }>}
+ */
+export async function requestRoomTicket(uuid) {
+  const res = await request(`/rooms/${encodeURIComponent(uuid)}/ticket`, {
+    method: 'POST',
+  });
+  const data = await safeJson(res);
+  if (!res.ok) throw new Error(data.message || 'Unable to authorize workspace connection.');
   return data;
 }

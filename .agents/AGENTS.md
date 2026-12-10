@@ -57,3 +57,27 @@
 - Take a backup or confirm one exists before any migration or bulk data change. Test migrations on non-production data first.
 - Never touch production resources, real user data, or paid external services without explicit approval.
 - Make operations idempotent where possible so retries are safe.
+
+## Phase 2 Public-Release Quality & Scrumban Ticket Discipline (LOCKED RULE — ALL COLLABORATORS & AGENTS)
+CollabIDE is being engineered as a **public-release production browser-native IDE** intended to replace installed desktop coding IDEs — NOT a throwaway demo. Every collaborator and AI agent MUST obey these non-negotiable rules without exception:
+
+### 1. Mandatory Assign-Before-Starting Protocol (GitHub Project #3)
+- **BEFORE writing a single line of code or creating a branch for any ticket:**
+  1. Assign the GitHub issue to the person working on it (`gh issue edit <num> --add-assignee <github-login>`).
+  2. Move the ticket on GitHub Project #3 (`https://github.com/users/omer9618/projects/3`) from `Ready` to `In Progress`.
+  3. Confirm Scrumban WIP caps are respected (`In Progress` Max 3 — strictly **1 active ticket per collaborator**; `Review/Staging` Max 3).
+- NEVER start work on an unassigned ticket, and NEVER pull a ticket already assigned to another collaborator without explicit handoff.
+- Create a dedicated descriptive branch referencing the ticket ID (e.g., `feat/sdr-01-control-data-plane-tickets`, `feat/fr-59-webgl-pty-terminal`). NEVER push directly to `main`.
+
+### 2. One-Ticket-at-a-Time Deep Production Mastery
+- Give every single ticket complete, exhaustive engineering attention before moving to the next ticket.
+- Zero shortcuts, zero mock stubs masquerading as finished functionality, zero silently swallowed errors, zero skipped edge cases, and zero deferred security hardening.
+- Every ticket MUST satisfy 100% of its verbatim SRS v3.2 sub-requirements, Acceptance Criteria (`AC-XX.Y`), Failure Modes, and Edge Cases.
+- Design for zero crashes, zero data loss, zero security breaches, and horizontal scale from day one (explicit input validation, bounded memory/maps, graceful failure paths, clean shutdowns, timing-safe crypto where applicable).
+
+### 3. Verification & Completion Gate (Before `Review/Staging` / `Done`)
+- Run ALL existing tests BEFORE and AFTER changes to guarantee zero regressions across Phase 1 and Phase 2.
+- Write dedicated automated unit, integration, edge-case, security, and performance/load tests proving EVERY Acceptance Criterion of the ticket.
+- Run linter, type checks, and production build; all must exit `0`.
+- Update the GitHub issue checklist with verified proof and link the PR (`Closes #<num>`), moving the card to `Review/Staging` until reviewed and merged to `Done`.
+
