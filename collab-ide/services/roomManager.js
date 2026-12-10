@@ -35,6 +35,7 @@ const encoding = require('lib0/encoding');
 const decoding = require('lib0/decoding');
 const WebSocket = require('ws');
 const Room = require('../models/Room');
+const RoomDelta = require('../models/RoomDelta');
 const logger = require('../utils/logger');
 const { evaluateUpdate, trimChatHistory, CHAT_TRIM_ORIGIN } = require('./yjsUpdateGuard');
 const { deriveCapabilities } = require('../utils/ticketAuth');
@@ -60,6 +61,13 @@ const {
   compressSnapshotIfLarge,
   decompressSnapshot,
 } = require('./snapshotCompression');
+const { RequestCoalescer } = require('./requestCoalescer');
+const {
+  HYDRATE_ORIGIN,
+  SnapshotFlusher,
+  hydrateRoomDocument,
+  resolveFlusherConfig,
+} = require('./snapshotFlusher');
 
 // Maximum payload size per WebSocket frame (512KB) to prevent memory allocation spikes
 const MAX_WS_FRAME_BYTES = 512 * 1024;
@@ -177,6 +185,7 @@ class RoomSession {
     // Room-level diagnostics & telemetry
     this.createdAt = new Date();
     this.lastActiveAt = new Date();
+    this.emptySince = Date.now(); // NFR-59.1: tracks continuous empty duration for 60s RAM eviction
     this.messageCount = 0;
     this.bytesReceived = 0;
     this.errorCount = 0;
@@ -194,9 +203,17 @@ class RoomSession {
       telemetry: defaultWireTelemetry,
     });
 
-    // Auto-save on document modification
-    this.ydoc.on('update', () => {
-      this.scheduleSave();
+    // NFR-59.2: Tier-2 debounced batch delta flusher (replaces per-room 2s DB write storms)
+    this.snapshotFlusher = options.snapshotFlusher || null;
+
+    // Auto-save / Tier-2 delta capture on document modification
+    this.ydoc.on('update', (update, origin) => {
+      if (origin === HYDRATE_ORIGIN) return;
+      if (this.snapshotFlusher) {
+        this.snapshotFlusher.recordDelta(this.roomUuid, update, origin);
+      } else {
+        this.scheduleSave();
+      }
     });
 
     // Server-originated chat trims (FR-34) are not relayed client frames, so they must be
@@ -323,6 +340,7 @@ class RoomSession {
     ws.isAlive = true;
 
     this.clients.add(ws);
+    this.emptySince = null;
     if (this.backpressureGuard && typeof this.backpressureGuard.track === 'function') {
       this.backpressureGuard.track(ws, {
         onTerminate: (slowWs) => {
@@ -351,8 +369,12 @@ class RoomSession {
     if (this.backpressureGuard && typeof this.backpressureGuard.untrack === 'function') {
       this.backpressureGuard.untrack(ws);
     }
+    const remaining = this.getConnectionCount();
+    if (remaining === 0 && this.emptySince === null) {
+      this.emptySince = Date.now();
+    }
     this.touchActivity();
-    return this.getConnectionCount();
+    return remaining;
   }
 
   /**
@@ -995,7 +1017,11 @@ class RoomSession {
     if (this.isDestroyed || this.isSaving) return;
     this.isSaving = true;
     try {
-      await saveRoomStateToDB(this.roomUuid, this.ydoc);
+      if (this.snapshotFlusher) {
+        await this.snapshotFlusher.compactRoomNow(this.roomUuid, this.ydoc);
+      } else {
+        await saveRoomStateToDB(this.roomUuid, this.ydoc);
+      }
       this.lastSaveTime = Date.now();
     } finally {
       this.isSaving = false;
@@ -1024,10 +1050,18 @@ class RoomSession {
     // Perform final state persistence unless explicitly skipped (e.g. unit tests)
     if (!skipPersistence && this.ydoc) {
       try {
-        await saveRoomStateToDB(this.roomUuid, this.ydoc);
+        if (this.snapshotFlusher) {
+          await this.snapshotFlusher.compactRoomNow(this.roomUuid, this.ydoc);
+        } else {
+          await saveRoomStateToDB(this.roomUuid, this.ydoc);
+        }
       } catch (err) {
         logger.error('Final save error on room destroy: ' + err.message, { roomId: this.roomUuid });
       }
+    }
+
+    if (this.snapshotFlusher) {
+      this.snapshotFlusher.unregisterRoom(this.roomUuid);
     }
 
     // Close any remaining sockets in this room
@@ -1080,6 +1114,16 @@ class RoomManager {
     this.nodeId = options.nodeId || process.env.NODE_ID || 'node_' + Math.random().toString(36).substring(2, 9);
     this.pubsubAdapter = options.pubsubAdapter || null;
 
+    // Injectable DB models & readiness hook for isolated testing (NFR-48, NFR-59)
+    this.RoomModel = options.Room || Room;
+    this.RoomDeltaModel = options.RoomDelta || RoomDelta;
+    this.isDbReady = typeof options.isDbReady === 'function'
+      ? options.isDbReady
+      : () => {
+          const mongoose = require('mongoose');
+          return Boolean(mongoose.connection && mongoose.connection.readyState === 1);
+        };
+
     // NFR-58.4: Shared per-pod socket backpressure watchdog (64KB Class 3 drop + 2MB/10s 4408 terminator)
     this.backpressureConfig = options.backpressureConfig || resolveBackpressureConfig();
     this.backpressureGuard = options.backpressureGuard || new SocketBackpressureGuard({
@@ -1087,19 +1131,59 @@ class RoomManager {
       telemetry: defaultWireTelemetry,
     });
 
-    // NFR-37: Memory-Efficient Yjs Document Management
-    // Sweep for inactive rooms (no connected clients for > 30 mins)
+    // NFR-59.4: Singleflight Request Coalescer eliminating cold-room DB read stampedes
+    this.requestCoalescer = options.requestCoalescer || new RequestCoalescer({
+      timeoutMs: options.coalescerTimeoutMs || 15000,
+      telemetry: defaultWireTelemetry,
+    });
+
+    // NFR-59.1–NFR-59.5: Two-Tier Debounced Batch Flusher & Automatic Zstd Snapshot Compactor
+    this.flusherConfig = options.flusherConfig || resolveFlusherConfig();
+    this.snapshotFlusher = options.snapshotFlusher || new SnapshotFlusher({
+      Room: this.RoomModel,
+      RoomDelta: this.RoomDeltaModel,
+      isDbReady: this.isDbReady,
+      config: this.flusherConfig,
+      telemetry: defaultWireTelemetry,
+      logger,
+      autoStart: options.autoStartFlusher !== false,
+    });
+
+    // NFR-59.1 & NFR-37: Evict Tier-1 Hot RAM rooms 60s after `conns.size === 0`
+    const sweepIntervalMs = Math.min(10000, Math.max(50, Math.floor(this.flusherConfig.idleEvictMs / 2)));
     this.inactiveRoomSweepTimer = setInterval(() => {
-      const now = Date.now();
-      for (const [roomUuid, session] of this.rooms.entries()) {
-        if (session.clients.size === 0 && (now - session.lastActiveAt.getTime() >= 30 * 60 * 1000)) {
-          this.unloadRoom(roomUuid).catch(err => {
-            logger.error('Error unloading inactive room: ' + err.message, { roomId: roomUuid });
-          });
+      this.sweepIdleRooms(Date.now()).catch((err) => {
+        logger.error('Error sweeping idle rooms: ' + err.message);
+      });
+    }, sweepIntervalMs);
+    if (this.inactiveRoomSweepTimer.unref) this.inactiveRoomSweepTimer.unref();
+  }
+
+  /**
+   * Evicts Tier-1 Hot RAM rooms that have remained empty (`conns.size === 0`) for >= `idleEvictMs` (default 60s, NFR-59.1).
+   * Persists/compacts dirty state before freeing `Y.Doc` memory.
+   *
+   * @async
+   * @param {number} [nowMs=Date.now()]
+   * @returns {Promise<string[]>} List of evicted room UUIDs
+   */
+  async sweepIdleRooms(nowMs = Date.now()) {
+    const evicted = [];
+    for (const [roomUuid, session] of Array.from(this.rooms.entries())) {
+      if (
+        !session.isDestroyed &&
+        session.clients.size === 0 &&
+        session.emptySince !== null &&
+        nowMs - session.emptySince >= this.flusherConfig.idleEvictMs
+      ) {
+        await this.unloadRoom(roomUuid);
+        evicted.push(roomUuid);
+        if (defaultWireTelemetry && typeof defaultWireTelemetry.recordIdleRoomEviction === 'function') {
+          defaultWireTelemetry.recordIdleRoomEviction();
         }
       }
-    }, 60 * 1000); // Check every minute
-    if (this.inactiveRoomSweepTimer.unref) this.inactiveRoomSweepTimer.unref();
+    }
+    return evicted;
   }
 
   /**
@@ -1123,7 +1207,7 @@ class RoomManager {
    */
   async getOrCreateRoom(roomUuid) {
     let session = this.rooms.get(roomUuid);
-    
+
     // If a session is currently being destroyed (e.g. from a recent disconnect),
     // wait for it to finish and be removed from the map so we don't connect to a dying session.
     if (session && session.isDestroyed) {
@@ -1137,65 +1221,55 @@ class RoomManager {
       return session;
     }
 
-    let room = null;
-    const mongoose = require('mongoose');
-    if (mongoose.connection && mongoose.connection.readyState === 1) {
-      try {
-        room = await Room.findOne({ uuid: roomUuid });
-      } catch (err) {
-        // Fall back gracefully to empty room on database failure
+    // NFR-59.4: Singleflight Request Coalescer ensures N simultaneous cold joiners trigger EXACTLY 1 DB load
+    return this.requestCoalescer.do(roomUuid, async () => {
+      const existing = this.rooms.get(roomUuid);
+      if (existing && !existing.isDestroyed) {
+        return existing;
       }
-    }
-    const ydoc = new Y.Doc();
 
-    if (room) {
-      if (room.ydocState) {
+      let ydoc = new Y.Doc();
+      let room = null;
+      let lastSeq = 0;
+      let tailDeltaCount = 0;
+      let bootstrapUpdate = null;
+
+      if (this.isDbReady()) {
         try {
-          // NFR-58.2: Transparently decompress Zstd/Gzip pre-compressed cold snapshots (>64KB)
-          // while remaining 100% backward compatible with uncompressed Phase 1 Yjs state Buffers
-          const { buffer: rawState } = decompressSnapshot(room.ydocState);
-          Y.applyUpdate(ydoc, rawState);
+          const hydrated = await hydrateRoomDocument(roomUuid, {
+            Room: this.RoomModel,
+            RoomDelta: this.RoomDeltaModel,
+            logger,
+          });
+          ydoc = hydrated.ydoc;
+          room = hydrated.room;
+          lastSeq = hydrated.lastSeq;
+          tailDeltaCount = hydrated.tailDeltaCount;
+          bootstrapUpdate = hydrated.bootstrapUpdate || null;
         } catch (err) {
-          logger.error('Failed to apply ydocState snapshot: ' + err.message, { roomId: roomUuid });
-        }
-
-        // Self-healing: populate files array if missing
-        const yfiles = ydoc.getArray(`${roomUuid}:files`);
-        if (yfiles.length === 0 && room.files && room.files.length > 0) {
-          const fileNames = Array.from(new Set(room.files.map((f) => f.name)));
-          yfiles.push(fileNames);
-
-          room.files.forEach((file) => {
-            const ytext = ydoc.getText(`${roomUuid}:${file.name}`);
-            if (ytext.toString() === '') {
-              ydoc.transact(() => {
-                ytext.insert(0, file.content || '');
-              });
-            }
+          logger.error('Cold room hydration failed, falling back to empty Y.Doc: ' + err.message, {
+            roomId: roomUuid,
           });
         }
-      } else if (room.files) {
-        const yfiles = ydoc.getArray(`${roomUuid}:files`);
-        const fileNames = Array.from(new Set(room.files.map((f) => f.name)));
-        yfiles.push(fileNames);
-
-        room.files.forEach((file) => {
-          const ytext = ydoc.getText(`${roomUuid}:${file.name}`);
-          ydoc.transact(() => {
-            ytext.insert(0, file.content || '');
-          });
-        });
       }
-    }
 
-    session = new RoomSession(roomUuid, ydoc, {
-      pubsubAdapter: this.pubsubAdapter,
-      nodeId: this.nodeId,
-      backpressureGuard: this.backpressureGuard,
-      backpressureConfig: this.backpressureConfig,
+      this.snapshotFlusher.registerRoom(roomUuid, ydoc, {
+        initialSeq: lastSeq,
+        initialTailCount: tailDeltaCount,
+        bootstrapUpdate,
+        fallbackFiles: room && Array.isArray(room.files) ? room.files : [],
+      });
+
+      const created = new RoomSession(roomUuid, ydoc, {
+        pubsubAdapter: this.pubsubAdapter,
+        nodeId: this.nodeId,
+        backpressureGuard: this.backpressureGuard,
+        backpressureConfig: this.backpressureConfig,
+        snapshotFlusher: this.snapshotFlusher,
+      });
+      this.rooms.set(roomUuid, created);
+      return created;
     });
-    this.rooms.set(roomUuid, session);
-    return session;
   }
 
   /**
@@ -1354,28 +1428,66 @@ class RoomManager {
   }
 
   /**
-   * Persists all active rooms during graceful shutdown (NFR-38).
+   * Persists all active rooms synchronously during graceful shutdown (NFR-38, NFR-59.5, AC-59.2).
+   * Compacts all Tier-1 hot rooms + Tier-2 pending delta buffers into MongoDB before process exit.
    *
    * @async
-   * @returns {Promise<void>}
+   * @returns {Promise<{ roomsCompacted: number, elapsedMs: number }>}
    */
   async persistAllRooms() {
-    const promises = [];
-    for (const [roomUuid, session] of this.rooms.entries()) {
+    if (this.inactiveRoomSweepTimer) {
+      clearInterval(this.inactiveRoomSweepTimer);
+      this.inactiveRoomSweepTimer = null;
+    }
+
+    for (const session of this.rooms.values()) {
       if (session.saveTimer) {
         clearTimeout(session.saveTimer);
         session.saveTimer = null;
       }
-      promises.push(
-        saveRoomStateToDB(roomUuid, session.ydoc).catch((err) => {
-          logger.error(`Error persisting room ${roomUuid} during shutdown: ` + err.message, {
-            roomId: roomUuid,
-          });
-        })
-      );
+      if (session.snapshotTimer) {
+        clearInterval(session.snapshotTimer);
+        session.snapshotTimer = null;
+      }
     }
-    await Promise.allSettled(promises);
+
+    let result = { roomsCompacted: 0, elapsedMs: 0 };
+    if (this.snapshotFlusher) {
+      try {
+        result = await this.snapshotFlusher.flushAllForShutdown();
+      } catch (err) {
+        logger.error('Batch shutdown flush failed; falling back to per-room persistence: ' + err.message);
+        const fallbacks = [];
+        for (const [roomUuid, session] of this.rooms.entries()) {
+          if (session.ydoc) {
+            fallbacks.push(saveRoomStateToDB(roomUuid, session.ydoc).catch(() => {}));
+          }
+        }
+        await Promise.allSettled(fallbacks);
+      }
+    } else {
+      const promises = [];
+      for (const [roomUuid, session] of this.rooms.entries()) {
+        promises.push(
+          saveRoomStateToDB(roomUuid, session.ydoc).catch((err) => {
+            logger.error(`Error persisting room ${roomUuid} during shutdown: ` + err.message, {
+              roomId: roomUuid,
+            });
+          })
+        );
+      }
+      await Promise.allSettled(promises);
+    }
+
+    for (const session of this.rooms.values()) {
+      await session.destroy(true);
+    }
     this.rooms.clear();
+
+    if (this.backpressureGuard && typeof this.backpressureGuard.destroy === 'function') {
+      this.backpressureGuard.destroy();
+    }
+    return result;
   }
 
   /**
@@ -1423,6 +1535,8 @@ roomManager.roomManager = roomManager;
 roomManager.RoomSession = RoomSession;
 roomManager.RoomManager = RoomManager;
 roomManager.saveRoomStateToDB = saveRoomStateToDB;
+roomManager.RequestCoalescer = RequestCoalescer;
+roomManager.SnapshotFlusher = SnapshotFlusher;
 roomManager.MAX_WS_FRAME_BYTES = MAX_WS_FRAME_BYTES;
 roomManager.MAX_MSGS_PER_SEC_PER_CLIENT = MAX_MSGS_PER_SEC_PER_CLIENT;
 roomManager.FLOOD_THRESHOLD_PER_SEC = FLOOD_THRESHOLD_PER_SEC;

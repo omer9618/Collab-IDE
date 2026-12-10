@@ -56,6 +56,7 @@ const { publicKey, ticketKeyring } = auth.keys;
 const { verifyWsTicket } = auth.ticketAuth;
 const { createSocketIoTicketMiddleware } = websocketRelay.authGuard;
 const { defaultWireTelemetry } = websocketRelay.wireTelemetry;
+const { encodeControlFrame, CHANNELS, sendFramed } = websocketRelay.wireProtocol;
 const { createHealthRouter, getHealthMetrics } = infrastructure.health;
 const { errorHandler, notFoundHandler } = infrastructure.errorHandler;
 const { csrfProtection } = infrastructure.csrf;
@@ -352,8 +353,16 @@ async function gracefulShutdown(signal = 'SIGTERM') {
 
     // 3. Gracefully notify and close active real-time connections (WebSockets & Socket.IO)
     try {
+      const drainingFrame = encodeControlFrame({
+        type: 'pod_draining',
+        reason: 'Server shutting down',
+        reconnectAfterMs: 500,
+      });
       wss.clients.forEach((client) => {
         if (client.readyState === WebSocket.OPEN) {
+          if (client.wireMode === 'v3') {
+            sendFramed(client, CHANNELS.CONTROL, 0, null, { preEncodedFrame: drainingFrame });
+          }
           client.close(1001, 'Server shutting down'); // 1001 = Going Away
         }
       });

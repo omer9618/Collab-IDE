@@ -67,6 +67,13 @@ class WireTelemetry {
     this.snapshotRawBytesTotal = 0;
     this.snapshotStoredBytesTotal = 0;
 
+    // NFR-59 two-tier sync, singleflight request coalescing & debounced flusher telemetry
+    this.coalescedReads = 0;
+    this.upstreamLoads = 0;
+    this.deltaBatchFlushes = 0;
+    this.snapshotCompactions = 0;
+    this.idleRoomEvictions = 0;
+
     // Fixed-size histogram buckets for `collab_sync_roundtrip_latency_ms`
     this.rttBucketCounts = new Float64Array(RTT_HISTOGRAM_BUCKETS_MS.length + 1); // last slot = +Inf
     this.rttSumMs = 0;
@@ -195,6 +202,41 @@ class WireTelemetry {
   }
 
   /**
+   * Records a Singleflight coalesced cold-load cache hit (NFR-59.4).
+   */
+  recordCoalescedRead() {
+    this.coalescedReads += 1;
+  }
+
+  /**
+   * Records an actual upstream DB cold load executed by RequestCoalescer (NFR-59.4).
+   */
+  recordUpstreamLoad() {
+    this.upstreamLoads += 1;
+  }
+
+  /**
+   * Records a 10s batched Tier-2 RoomDelta.bulkWrite flush (NFR-59.2).
+   */
+  recordDeltaBatchFlush() {
+    this.deltaBatchFlushes += 1;
+  }
+
+  /**
+   * Records an automatic or shutdown Zstd snapshot compaction (NFR-59.3, NFR-59.5).
+   */
+  recordSnapshotCompaction() {
+    this.snapshotCompactions += 1;
+  }
+
+  /**
+   * Records a 60s Tier-1 idle room RAM eviction (NFR-59.1).
+   */
+  recordIdleRoomEviction() {
+    this.idleRoomEvictions += 1;
+  }
+
+  /**
    * Records an application-level 0x00 heartbeat RTT observation in milliseconds.
    * Clamps negative clock-skew artifacts to 0ms.
    *
@@ -306,6 +348,13 @@ class WireTelemetry {
             ? Number((this.snapshotRawBytesTotal / this.snapshotStoredBytesTotal).toFixed(3))
             : 1,
       },
+      syncPersistence: {
+        coalescedReads: this.coalescedReads,
+        upstreamLoads: this.upstreamLoads,
+        deltaBatchFlushes: this.deltaBatchFlushes,
+        snapshotCompactions: this.snapshotCompactions,
+        idleRoomEvictions: this.idleRoomEvictions,
+      },
     };
   }
 
@@ -370,6 +419,26 @@ class WireTelemetry {
     lines.push(`collab_snapshot_compressions_total{algorithm="zstd"} ${this.snapshotCompressions.zstd}`);
     lines.push(`collab_snapshot_compressions_total{algorithm="gzip"} ${this.snapshotCompressions.gzip}`);
     lines.push(`collab_snapshot_compressions_total{algorithm="none"} ${this.snapshotCompressions.none}`);
+
+    lines.push('# HELP collab_sync_coalesced_reads_total Total concurrent cold-room loads deduplicated by Singleflight RequestCoalescer');
+    lines.push('# TYPE collab_sync_coalesced_reads_total counter');
+    lines.push(`collab_sync_coalesced_reads_total ${this.coalescedReads}`);
+
+    lines.push('# HELP collab_sync_upstream_loads_total Total upstream cold-room database loads executed');
+    lines.push('# TYPE collab_sync_upstream_loads_total counter');
+    lines.push(`collab_sync_upstream_loads_total ${this.upstreamLoads}`);
+
+    lines.push('# HELP collab_sync_delta_batch_flushes_total Total 10s batched Tier-2 RoomDelta bulkWrite flushes');
+    lines.push('# TYPE collab_sync_delta_batch_flushes_total counter');
+    lines.push(`collab_sync_delta_batch_flushes_total ${this.deltaBatchFlushes}`);
+
+    lines.push('# HELP collab_sync_snapshot_compactions_total Total automatic or shutdown Zstd snapshot compactions');
+    lines.push('# TYPE collab_sync_snapshot_compactions_total counter');
+    lines.push(`collab_sync_snapshot_compactions_total ${this.snapshotCompactions}`);
+
+    lines.push('# HELP collab_sync_idle_room_evictions_total Total Tier-1 hot RAM rooms evicted after 60s empty');
+    lines.push('# TYPE collab_sync_idle_room_evictions_total counter');
+    lines.push(`collab_sync_idle_room_evictions_total ${this.idleRoomEvictions}`);
 
     return lines.join('\n') + '\n';
   }

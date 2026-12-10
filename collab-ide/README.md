@@ -71,5 +71,15 @@ All `/ws/v3` (Realtime Sync Tunnel) and `/sandbox/v3` (Workspace Compute Tunnel)
 - **3-Tier Priority, 10–15 Hz Awareness Cap & `4408 Slow Consumer` (`NFR-58.3`, `NFR-58.4`):** `collab-ide/modules/websocket-relay/backpressureGuard.js` enforces 10–15 Hz latest-state awareness coalescing, immediate Class 3 dropping when `bufferedAmount > 64KB`, Class 2 window-credit flow control (`256KB`), and automatic `4408 Slow Consumer` termination if `bufferedAmount > 2MB` continuously for 10s.
 - **Verification Suites:** `node collab-ide/test/test_nfr58_binary_yjs_backpressure.js` and `node frontend/test/test_nfr58_v3_binary_yjs_client.js`.
 
+## Phase 2 Architecture — Two-Tier Sync State, Request Coalescing & Batch Flusher (`NFR-59`)
+
+- **Tier 1 Hot Owner RAM (`NFR-59.1`):** Active `Y.Doc` sessions run purely in RAM and are cleanly compacted and evicted **60s** after `conns.size === 0` (`ROOM_IDLE_EVICT_MS`).
+- **Tier 2 Append-Only Delta Log + 10s `BulkWrite` (`NFR-59.2`, `AC-59.1`):** Edits accumulate in memory, coalesce via `Y.mergeUpdates`, and flush every **10s** via a single batched `RoomDelta.bulkWrite` (`<= 6` writes per 60s of continuous typing) with automatic rollback on transient DB failure.
+- **Automatic Zstd Compaction (`NFR-59.3`):** Every **50 flushed deltas** or **5 minutes** of activity, compacts `Y.Doc` via Zstd (`CSZ1`) into `Room.ydocState` + `Room.files` and trims superseded deltas (`seq <= snapshotSeq`).
+- **Singleflight Cold Load (`NFR-59.4`):** `RequestCoalescer` deduplicates concurrent cold room joins so `N` simultaneous joiners trigger **exactly 1** upstream DB read.
+- **Zero-Loss Graceful Shutdown (`NFR-59.5`, `AC-59.2`):** `SIGTERM`/`SIGINT` broadcasts `0x09` `pod_draining` to `/ws/v3` peers and flushes/compacts all dirty rooms synchronously via `SnapshotFlusher.flushAllForShutdown()` before exit (`0` lost keystrokes).
+- **Verification Suite:** `node collab-ide/test/test_nfr59_sync_coalescing_flusher.js`.
+
+
 
 
