@@ -17,6 +17,8 @@ const User = require('../models/User');
 const { protect } = require('../middleware/auth');
 const { apiLimiter } = require('../middleware/rateLimiter');
 const { sendPlainEnglishError } = require('../middleware/errorHandler');
+const { signWsTicket, deriveCapabilities, WS_TICKET_PROTOCOL } = require('../utils/ticketAuth');
+const { publishRoleRevocation } = require('../modules/websocket-relay/authGuard');
 
 const router = express.Router();
 
@@ -292,6 +294,73 @@ router.post('/:uuid/join', protect, apiLimiter, async (req, res) => {
 });
 
 /**
+ * @route   POST /api/rooms/:uuid/ticket (aliased at POST /api/workspaces/:uuid/ticket)
+ * @desc    Issue an ephemeral 60-second asymmetric Data Plane WebSocket ticket (SDR-01.1, SDR-01.2).
+ * @access  Private (Enrolled room participants only)
+ *
+ * SECURITY REASONING (SDR-01):
+ * - Control Plane validates the primary access JWT and authoritative MongoDB membership ONCE.
+ * - Signs a zero-PII EdDSA/RS256 ticket (`exp - iat === 60s`) carrying `{ jti, sub, roomId, role, caps, tier }`.
+ * - Data Plane WebSocket pods verify this ticket purely in local RAM using the public JWKS keyring —
+ *   executing ZERO MongoDB or Redis lookups on connection handshakes.
+ * - `Cache-Control: no-store` prevents proxy/browser caching of short-lived tickets.
+ */
+router.post('/:uuid/ticket', protect, apiLimiter, async (req, res) => {
+  try {
+    const roomUuid = typeof req.params.uuid === 'string' ? req.params.uuid.trim() : '';
+    if (!roomUuid) {
+      return res.status(400).json({ message: 'Workspace identifier is required.' });
+    }
+
+    const room = await Room.findOne({ uuid: roomUuid })
+      .select('uuid isClosed owner participants')
+      .lean();
+
+    if (!room) {
+      return res.status(404).json({ message: 'The requested room could not be found.' });
+    }
+
+    const role = getMemberRole(room, req.user._id);
+    if (!role) {
+      return res.status(403).json({
+        message: 'You are not a member of this workspace. Please join the room before connecting.',
+      });
+    }
+
+    const tier = req.user && typeof req.user.planTier === 'string' ? req.user.planTier : 'free';
+    const caps = deriveCapabilities(role, { isClosed: Boolean(room.isClosed) });
+
+    const issued = signWsTicket({
+      userId: req.user._id.toString(),
+      roomId: room.uuid,
+      role,
+      caps,
+      tier,
+      isClosed: Boolean(room.isClosed),
+      ttlSeconds: 60,
+    });
+
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.setHeader('Pragma', 'no-cache');
+
+    return res.status(200).json({
+      ticket: issued.ticket,
+      expiresIn: issued.expiresIn,
+      expiresAt: issued.expiresAt,
+      roomId: room.uuid,
+      role,
+      caps: issued.claims.caps,
+      tier: issued.claims.tier,
+      alg: issued.alg,
+      kid: issued.kid,
+      protocol: WS_TICKET_PROTOCOL,
+    });
+  } catch (error) {
+    return sendPlainEnglishError(res, error, 'Unable to issue workspace connection ticket. Please try again.');
+  }
+});
+
+/**
  * @route   PUT /api/rooms/:uuid/roles
  * @desc    Update a participant's collaborative role (FR-39 – FR-43).
  * @access  Private (Owner or Room Leader only)
@@ -364,8 +433,17 @@ router.put('/:uuid/roles', protect, apiLimiter, async (req, res) => {
       room.participants.forEach(p => {
         if (p.role === 'Room Leader') {
           p.role = 'Editor'; // Demote previous leader back to Editor
+          const prevLeaderCaps = deriveCapabilities('Editor', { isClosed: Boolean(room.isClosed) });
           if (global.updateClientRoleInMemory) {
-            global.updateClientRoleInMemory(room.uuid, p.user.toString(), 'Editor');
+            global.updateClientRoleInMemory(room.uuid, p.user.toString(), 'Editor', prevLeaderCaps);
+          }
+          if (global.pubsubAdapter) {
+            publishRoleRevocation(global.pubsubAdapter, {
+              roomId: room.uuid,
+              userId: p.user.toString(),
+              newRole: 'Editor',
+              caps: prevLeaderCaps,
+            });
           }
           bulkOps.push({
             updateOne: {
@@ -380,10 +458,19 @@ router.put('/:uuid/roles', protect, apiLimiter, async (req, res) => {
     // Update target participant's role in local memory
     targetParticipant.role = newRole;
     
-    // Security: Atomic in-memory synchronization prevents race conditions on open WebSockets (NFR-19)
+    // Security: Atomic in-memory synchronization prevents race conditions on open WebSockets (NFR-19, SDR-01.5)
     // Must be updated atomically before DB save and broadcast
+    const targetCaps = deriveCapabilities(newRole, { isClosed: Boolean(room.isClosed) });
     if (global.updateClientRoleInMemory) {
-      global.updateClientRoleInMemory(room.uuid, targetUserId, newRole);
+      global.updateClientRoleInMemory(room.uuid, targetUserId, newRole, targetCaps);
+    }
+    if (global.pubsubAdapter) {
+      publishRoleRevocation(global.pubsubAdapter, {
+        roomId: room.uuid,
+        userId: targetUserId,
+        newRole,
+        caps: targetCaps,
+      });
     }
 
     bulkOps.push({
@@ -435,13 +522,23 @@ router.post('/:uuid/roles/grant-all', protect, apiLimiter, async (req, res) => {
     }
 
     // Atomically promote all current Viewers to Editors in local memory
+    const editorCaps = deriveCapabilities('Editor', { isClosed: Boolean(room.isClosed) });
     room.participants.forEach(p => {
       if (p.role === 'Viewer') {
         p.role = 'Editor';
-        
-        // Security: Synchronize in-memory WebSocket permissions immediately (NFR-19)
+        const uid = p.user.toString();
+
+        // Security: Synchronize in-memory WebSocket permissions immediately (NFR-19, SDR-01.5)
         if (global.updateClientRoleInMemory) {
-          global.updateClientRoleInMemory(room.uuid, p.user.toString(), 'Editor');
+          global.updateClientRoleInMemory(room.uuid, uid, 'Editor', editorCaps);
+        }
+        if (global.pubsubAdapter) {
+          publishRoleRevocation(global.pubsubAdapter, {
+            roomId: room.uuid,
+            userId: uid,
+            newRole: 'Editor',
+            caps: editorCaps,
+          });
         }
       }
     });
@@ -491,13 +588,23 @@ router.post('/:uuid/roles/revoke-all', protect, apiLimiter, async (req, res) => 
     }
 
     // Demote all Editors back to Viewer in local memory (preserving Owner and Room Leader)
+    const viewerCaps = deriveCapabilities('Viewer', { isClosed: Boolean(room.isClosed) });
     room.participants.forEach(p => {
       if (p.role === 'Editor') {
         p.role = 'Viewer';
-        
-        // Security: Revoke write permissions immediately across active WebSockets
+        const uid = p.user.toString();
+
+        // Security: Revoke write permissions immediately across active WebSockets (NFR-19, SDR-01.5)
         if (global.updateClientRoleInMemory) {
-          global.updateClientRoleInMemory(room.uuid, p.user.toString(), 'Viewer');
+          global.updateClientRoleInMemory(room.uuid, uid, 'Viewer', viewerCaps);
+        }
+        if (global.pubsubAdapter) {
+          publishRoleRevocation(global.pubsubAdapter, {
+            roomId: room.uuid,
+            userId: uid,
+            newRole: 'Viewer',
+            caps: viewerCaps,
+          });
         }
       }
     });
@@ -542,6 +649,23 @@ router.post('/:uuid/close', protect, apiLimiter, async (req, res) => {
     room.isClosed = true;
     await Room.updateOne({ _id: room._id }, { $set: { isClosed: true } });
 
+    // Atomically strip write capabilities on active connections when room closes (SDR-01.5)
+    room.participants.forEach((p) => {
+      const uid = p.user.toString();
+      const closedCaps = deriveCapabilities(p.role, { isClosed: true });
+      if (global.updateClientRoleInMemory) {
+        global.updateClientRoleInMemory(room.uuid, uid, p.role, closedCaps);
+      }
+      if (global.pubsubAdapter) {
+        publishRoleRevocation(global.pubsubAdapter, {
+          roomId: room.uuid,
+          userId: uid,
+          newRole: p.role,
+          caps: closedCaps,
+        });
+      }
+    });
+
     // Broadcast room_closed signal to all active room clients
     if (global.broadcastToRoom) {
       global.broadcastToRoom(room.uuid, JSON.stringify({ type: 'room_closed' }));
@@ -574,6 +698,23 @@ router.post('/:uuid/open', protect, apiLimiter, async (req, res) => {
 
     room.isClosed = false;
     await Room.updateOne({ _id: room._id }, { $set: { isClosed: false } });
+
+    // Atomically restore role capabilities on active connections when room reopens (SDR-01.5)
+    room.participants.forEach((p) => {
+      const uid = p.user.toString();
+      const openCaps = deriveCapabilities(p.role, { isClosed: false });
+      if (global.updateClientRoleInMemory) {
+        global.updateClientRoleInMemory(room.uuid, uid, p.role, openCaps);
+      }
+      if (global.pubsubAdapter) {
+        publishRoleRevocation(global.pubsubAdapter, {
+          roomId: room.uuid,
+          userId: uid,
+          newRole: p.role,
+          caps: openCaps,
+        });
+      }
+    });
 
     if (global.broadcastToRoom) {
       global.broadcastToRoom(room.uuid, JSON.stringify({ type: 'room_opened' }));

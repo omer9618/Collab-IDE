@@ -13,9 +13,7 @@ import {
   runCode as apiRunCode,
   getExecutionHistory,
   joinRoom,
-  getToken,
   promoteMember,
-  getProfile,
   getRooms,
   closeRoom,
   openRoom,
@@ -24,7 +22,9 @@ import {
   forceRoomSnapshot,
   getRoomSnapshots,
   restoreRoomSnapshot,
+  requestRoomTicket,
 } from '../services/api';
+import { createTicketWebSocketClass } from '../services/realtimeClient';
 import {
   MONOSPACE_FONT_STACK,
   formatShortcut,
@@ -620,8 +620,17 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
           ? `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/ws` 
           : (import.meta.env.VITE_WS_BACKEND_URL ? import.meta.env.VITE_WS_BACKEND_URL : `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/ws`));
 
+    // SDR-01: Negotiate short-lived 60s EdDSA/RS256 ticket via Control Plane and transmit
+    // through Sec-WebSocket-Protocol (`collabide.v3, ticket.<JWT>`) — zero JWTs in URL logs.
+    // Query carries only `?roomId=` for deterministic Envoy ring-hash affinity (SDR-02).
+    const TicketWebSocket = createTicketWebSocketClass({
+      roomUuid,
+      fetchTicket: requestRoomTicket,
+    });
+
     const providerInstance = new WebsocketProvider(wsUrl, roomUuid, yDocInstance, {
-      params: { token: getToken() },
+      params: { roomId: roomUuid },
+      WebSocketPolyfill: TicketWebSocket,
       maxBackoffTime: 30000, // NFR-07: max 30s backoff for CRDT sync
     });
     setProvider(providerInstance);
@@ -642,17 +651,6 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
     });
 
     providerInstance.on('status', ({ status }) => {
-      if (status === 'connecting') {
-        // Proactively trigger profile call to let api.js automatically rotate token if expired
-        getProfile().catch(() => {});
-
-        // Update Yjs parameters with the latest token dynamically (y-websocket regenerates URL using getter)
-        providerInstance.params = {
-          ...providerInstance.params,
-          token: getToken()
-        };
-      }
-
       setIsSyncing(status !== 'connected');
       setSyncStatus(status === 'connected' ? 'Synced' : 'Connecting…');
       if (status === 'connected' && providerInstance.ws) {

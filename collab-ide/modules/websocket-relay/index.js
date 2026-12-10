@@ -21,8 +21,15 @@ const decoding = require('lib0/decoding');
 
 // Default internal dependencies (fallbacks when not injected)
 const defaultLogger = require('../../utils/logger');
-const { publicKey: defaultPublicKey } = require('../../utils/keys');
+const { publicKey: defaultPublicKey, ticketKeyring: defaultTicketKeyring } = require('../../utils/keys');
 const defaultRoomManager = require('../../services/roomManager');
+const authGuard = require('./authGuard');
+const {
+  authenticateUpgradeRequest,
+  selectSafeWebSocketProtocol,
+  subscribeRoleRevocations,
+  ReplayGuard,
+} = authGuard;
 let DefaultUser;
 let DefaultRoom;
 try {
@@ -31,6 +38,11 @@ try {
 } catch (e) {
   // Models may be mocked during isolated tests
 }
+
+// Bounded throttle cache preventing DB write storms on massive reconnect bursts (SDR-01)
+const TOUCH_THROTTLE_MS = 60 * 1000;
+const TOUCH_CACHE_MAX_ROOMS = 50000;
+const lastRoomTouchAt = new Map();
 
 /**
  * Resolves maximum allowed concurrent WebSockets per room (NFR-36).
@@ -68,9 +80,21 @@ function createSyncStep1Message(ydoc) {
  * @returns {Promise<void>}
  */
 async function touchRoomActivity(roomUuid, options = {}) {
+  if (options.skipDbActivityTouch || process.env.DATA_PLANE_ONLY === 'true') return;
   const RoomModel = options.Room || DefaultRoom;
   const log = options.logger || defaultLogger;
   if (!RoomModel) return;
+
+  // Throttle per-room DB touches to at most once per 60s (prevents reconnect-storm DB saturation)
+  const now = Date.now();
+  const prev = lastRoomTouchAt.get(roomUuid);
+  if (!options.force && prev && now - prev < TOUCH_THROTTLE_MS) {
+    return;
+  }
+  if (lastRoomTouchAt.size >= TOUCH_CACHE_MAX_ROOMS) {
+    lastRoomTouchAt.clear();
+  }
+  lastRoomTouchAt.set(roomUuid, now);
 
   try {
     await RoomModel.updateOne(
@@ -216,6 +240,22 @@ function initWebSocketRelay(options = {}) {
   const UserModel = options.User || DefaultUser;
   const RoomModel = options.Room || DefaultRoom;
   const key = options.publicKey || defaultPublicKey;
+  const keyring = options.ticketKeyring || defaultTicketKeyring;
+  const clockToleranceSec =
+    Number.isFinite(options.clockToleranceSec)
+      ? options.clockToleranceSec
+      : (parseInt(process.env.TICKET_CLOCK_TOLERANCE_SECONDS, 10) || 5);
+  const enableReplayProtection = options.enableReplayProtection !== false;
+  const replayGuard = options.replayGuard !== undefined
+    ? options.replayGuard
+    : (enableReplayProtection ? new ReplayGuard() : null);
+  const allowQueryTicket = options.allowQueryTicket !== undefined
+    ? options.allowQueryTicket
+    : process.env.ALLOW_QUERY_TICKET !== 'false';
+  const allowLegacyAccessToken = options.allowLegacyAccessToken !== undefined
+    ? options.allowLegacyAccessToken
+    : process.env.DATA_PLANE_ONLY !== 'true';
+  const skipDbActivityTouch = Boolean(options.skipDbActivityTouch || process.env.DATA_PLANE_ONLY === 'true');
   const log = options.logger || defaultLogger;
   const getIsShuttingDown = options.getIsShuttingDown || (() => false);
   const resolveMaxWs = typeof options.maxWsPerRoom === 'function'
@@ -224,9 +264,10 @@ function initWebSocketRelay(options = {}) {
       ? () => options.maxWsPerRoom
       : getMaxWsPerRoom;
 
-  // Initialize or adopt WebSocket server with compression for sub-200ms latency (NFR-01)
-  const wss = options.wss || new WebSocket.Server({ 
+  // Initialize or adopt WebSocket server with safe subprotocol selector (never echoes ticket.<JWT>)
+  const wss = options.wss || new WebSocket.Server({
     noServer: true,
+    handleProtocols: selectSafeWebSocketProtocol,
     perMessageDeflate: {
       zlibDeflateOptions: { chunkSize: 1024, memLevel: 7, level: 3 },
       zlibInflateOptions: { chunkSize: 10 * 1024 },
@@ -235,13 +276,18 @@ function initWebSocketRelay(options = {}) {
       serverMaxWindowBits: 10,
       concurrencyLimit: 10,
       threshold: 1024,
-    }
+    },
   });
   const activeDocs = createActiveDocsProxy(manager);
 
-  // NFR-53: Configure distributed Pub/Sub adapter if supplied
+  // NFR-53 & SDR-01.5: Configure distributed Pub/Sub adapter & live role revocation bridge
+  let unsubscribeRoleRevocations = () => {};
   if (options.pubsubAdapter && typeof manager.setPubSubAdapter === 'function') {
     manager.setPubSubAdapter(options.pubsubAdapter);
+    unsubscribeRoleRevocations = subscribeRoleRevocations({
+      pubsubAdapter: options.pubsubAdapter,
+      roomManager: manager,
+    });
   }
 
   // Helper bindings
@@ -261,8 +307,8 @@ function initWebSocketRelay(options = {}) {
     return manager.getPresenceMap();
   };
 
-  const updateClientRoleInMemory = (roomUuid, userId, newRole) => {
-    manager.updateClientRole(roomUuid, userId, newRole);
+  const updateClientRoleInMemory = (roomUuid, userId, newRole, explicitCaps = null) => {
+    manager.updateClientRole(roomUuid, userId, newRole, explicitCaps);
   };
 
   // Register global helpers for backward compatibility across legacy route handlers
@@ -288,18 +334,44 @@ function initWebSocketRelay(options = {}) {
         return;
       }
 
-      const cleanPath = parsedUrl.pathname.replace(/^\/ws\/?/, '/');
-      const roomUuid = cleanPath.slice(1);
-      const token = parsedUrl.searchParams.get('token');
-
-      const authResult = await verifyUpgradeToken(token, roomUuid, {
-        publicKey: key,
-        User: UserModel,
-        Room: RoomModel,
+      // SDR-01: Zero-DB local ticket authentication (preferred) with Phase 1 legacy fallback
+      const authResult = await authenticateUpgradeRequest(request, {
+        keyring,
+        replayGuard,
+        clockToleranceSec,
+        allowQueryTicket,
+        allowLegacyAccessToken,
         logger: log,
+        legacyVerifier: (legacyToken, legacyRoomUuid) =>
+          verifyUpgradeToken(legacyToken, legacyRoomUuid, {
+            publicKey: key,
+            User: UserModel,
+            Room: RoomModel,
+            logger: log,
+          }),
       });
 
       if (!authResult.valid) {
+        // AC-01.3: Reject invalid/expired/tampered/wrong-room tickets with RFC 6455 close code
+        // 4401 Unauthorized BEFORE emitting 'connection' or allocating any Yjs room memory.
+        if (authResult.authMode === 'ticket') {
+          const reason = `Unauthorized: ${authResult.errorCode || 'AUTHENTICATION_TICKET_INVALID'}`.slice(0, 120);
+          wss.handleUpgrade(request, socket, head, (ws) => {
+            try {
+              ws.close(4401, reason);
+            } catch (_) {
+              // ignore close error on dying socket
+            }
+            const killTimer = setTimeout(() => {
+              try {
+                ws.terminate();
+              } catch (_) {}
+            }, 500);
+            if (killTimer.unref) killTimer.unref();
+          });
+          return;
+        }
+
         const statusCode = authResult.status || 401;
         const statusText = statusCode === 404 ? 'Not Found' : statusCode === 403 ? 'Forbidden' : 'Unauthorized';
         socket.write(`HTTP/1.1 ${statusCode} ${statusText}\r\n\r\n`);
@@ -307,10 +379,17 @@ function initWebSocketRelay(options = {}) {
         return;
       }
 
-      // Authoritative server-verified metadata onto request context
+      // Authoritative server-verified metadata onto request context (0 DB calls on ticket path)
       request.user = authResult.user;
       request.role = authResult.role;
       request.roomUuid = authResult.roomUuid;
+      request.ticketMeta = {
+        caps: authResult.caps,
+        tier: authResult.tier,
+        jti: authResult.jti,
+        ticketExp: authResult.ticketExp,
+        authMode: authResult.authMode,
+      };
 
       // Complete protocol upgrade
       // NFR-01: Explicitly disable Nagle's algorithm for sub-200ms real-time sync latency
@@ -386,14 +465,19 @@ function initWebSocketRelay(options = {}) {
 
     // Isolated room session (NFR-52)
     const roomSession = await manager.getOrCreateRoom(roomUuid);
-    roomSession.addClient(ws, user, role);
+    roomSession.addClient(ws, user, role, req.ticketMeta || {});
 
     if (log && log.info) {
-      log.info('Collaborator connected to workspace', { userId: user?._id, roomId: roomUuid, role });
+      log.info('Collaborator connected to workspace', {
+        userId: user?._id,
+        roomId: roomUuid,
+        role,
+        authMode: req.ticketMeta?.authMode || 'legacy',
+      });
     }
 
-    // Touch room activity (FR-14)
-    touchRoomActivity(roomUuid, { Room: RoomModel, logger: log });
+    // Touch room activity (FR-14 — throttled per-room & skipped in Data-Plane-Only mode)
+    touchRoomActivity(roomUuid, { Room: RoomModel, logger: log, skipDbActivityTouch });
 
     // Send initial Sync Step 1 frame
     const step1Payload = createSyncStep1Message(roomSession.ydoc);
@@ -410,7 +494,7 @@ function initWebSocketRelay(options = {}) {
       if (log && log.info) {
         log.info('Collaborator disconnected from workspace', { userId: user?._id, roomId: roomUuid });
       }
-      touchRoomActivity(roomUuid, { Room: RoomModel, logger: log });
+      touchRoomActivity(roomUuid, { Room: RoomModel, logger: log, skipDbActivityTouch });
 
       roomSession.removeClient(ws);
     });
@@ -434,6 +518,7 @@ function initWebSocketRelay(options = {}) {
    * @returns {Promise<void>}
    */
   const close = () => {
+    unsubscribeRoleRevocations();
     return new Promise((resolve) => {
       try {
         wss.clients.forEach((client) => {
@@ -455,9 +540,12 @@ function initWebSocketRelay(options = {}) {
     handleUpgrade,
     handleConnection,
     verifyUpgradeToken,
+    ticketKeyring: keyring,
+    replayGuard,
+    authGuard,
     getMaxWsPerRoom: resolveMaxWs,
     createSyncStep1Message,
-    touchRoomActivity: (uuid) => touchRoomActivity(uuid, { Room: RoomModel, logger: log }),
+    touchRoomActivity: (uuid) => touchRoomActivity(uuid, { Room: RoomModel, logger: log, skipDbActivityTouch }),
     broadcastToRoom,
     broadcastRoomParticipants,
     getRoomPresence,
@@ -465,12 +553,19 @@ function initWebSocketRelay(options = {}) {
     getRoomConnectionCount,
     close,
     pubsubAdapter: manager.pubsubAdapter,
-    setPubSubAdapter: (adapter) => manager.setPubSubAdapter(adapter),
+    setPubSubAdapter: (adapter) => {
+      manager.setPubSubAdapter(adapter);
+      unsubscribeRoleRevocations();
+      unsubscribeRoleRevocations = subscribeRoleRevocations({
+        pubsubAdapter: adapter,
+        roomManager: manager,
+      });
+    },
     horizontalScaling: {
       ready: true,
       supportsRedisAdapter: true,
       singleProcessAssumptions: false,
-      pubsubChannels: ['collab:room:<uuid>'],
+      pubsubChannels: ['collab:room:<uuid>', 'room:role_update:<uuid>'],
     },
   };
 }
@@ -480,6 +575,7 @@ module.exports = {
   initWebSocketRelay,
   createWebSocketRelay: initWebSocketRelay,
   verifyUpgradeToken,
+  authGuard,
   getMaxWsPerRoom,
   createSyncStep1Message,
   touchRoomActivity,
@@ -489,6 +585,6 @@ module.exports = {
     ready: true,
     supportsRedisAdapter: true,
     singleProcessAssumptions: false,
-    pubsubChannels: ['collab:room:<uuid>'],
+    pubsubChannels: ['collab:room:<uuid>', 'room:role_update:<uuid>'],
   },
 };

@@ -39,3 +39,15 @@ Then open **http://localhost:3000** in two browser tabs.
 - Add MongoDB for user auth and room persistence  
 - Add JWT middleware to protect room access
 - Deploy server to Railway or Render (free tier)
+
+## Phase 2 Architecture — Control Plane vs. Data Plane Ticket Auth (`SDR-01`)
+
+To survive 100k-scale reconnect storms without saturating MongoDB or Redis, WebSocket handshakes are decoupled from database queries:
+
+- **Ticket Issuance (Control Plane):** `POST /api/rooms/:uuid/ticket` (aliased at `POST /api/workspaces/:uuid/ticket`) verifies the primary access JWT and MongoDB room membership once, then mints a 60-second zero-PII `EdDSA` (Ed25519) or `RS256` ticket (`Cache-Control: no-store`).
+- **JWKS Discovery:** `GET /.well-known/jwks.json` serves the RFC 7517 public verification keyset (active + retiring keys during rotation windows; zero private key material).
+- **Zero-DB Data Plane Handshake:** Clients negotiate a fresh ticket on every connect/reconnect (`frontend/src/services/realtimeClient.js`) and transmit it via `Sec-WebSocket-Protocol: collabide.v3, ticket.<JWT>` so credentials never appear in URLs or proxy logs. Data Plane pods verify signatures purely in local RAM (`collab-ide/modules/websocket-relay/authGuard.js`) with bounded O(1) `jti` replay protection and close invalid/expired/wrong-room connections immediately with `4401 Unauthorized` prior to allocating Yjs room memory.
+- **Atomic Live Revocation:** Room Leader role mutations publish `room:role_update` over Pub/Sub, stripping `crdt:write` and updating `ws.role` / `ws.caps` in memory (< 50ms) without forcing reconnects.
+- **Configuration:** See `collab-ide/.env.example` (`TICKET_SIGNING_ALG`, `TICKET_CLOCK_TOLERANCE_SECONDS`, `DATA_PLANE_ONLY`, `TICKET_JWKS_PATH`, `ALLOW_QUERY_TICKET`). POSIX pods hot-reload `TICKET_JWKS_PATH` on `SIGHUP`.
+- **Verification Suites:** `node collab-ide/test/test_sdr01_control_data_plane_tickets.js` and `node frontend/test/test_sdr01_realtime_ticket_client.js`.
+

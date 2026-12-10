@@ -52,7 +52,9 @@ const { connectDB } = infrastructure.database;
 const { roomManager } = rooms;
 const { User } = auth.models;
 const { Room } = rooms.models;
-const { publicKey } = auth.keys;
+const { publicKey, ticketKeyring } = auth.keys;
+const { verifyWsTicket } = auth.ticketAuth;
+const { createSocketIoTicketMiddleware } = websocketRelay.authGuard;
 const { createHealthRouter, getHealthMetrics } = infrastructure.health;
 const { errorHandler, notFoundHandler } = infrastructure.errorHandler;
 const { csrfProtection } = infrastructure.csrf;
@@ -64,34 +66,43 @@ const server = http.createServer(app);
 // Distributed Pub/Sub Messaging Subsystem (NFR-53)
 const { createPubSubAdapter } = require('./services/pubsub');
 const pubsubAdapter = createPubSubAdapter();
+global.pubsubAdapter = pubsubAdapter;
 
-// Initialize Socket.IO Server for Voice Signalling (FR-45 – FR-53, NFR-48, NFR-53)
+// Initialize Socket.IO Server for Voice Signalling (FR-45 – FR-53, NFR-48, NFR-53, SDR-01)
 const io = new Server(server, {
   cors: {
     origin: "*",
     methods: ["GET", "POST"]
   },
   allowRequest: (req, callback) => {
-    // NFR-17: Authenticate Socket.IO handshake
+    // NFR-17 & SDR-01: Authenticate Socket.IO handshake (supports Data Plane ticket OR legacy RS256 token)
     if (isShuttingDown) {
       return callback('Server is shutting down', false);
     }
-    
+
     try {
       const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+      const ticket = url.searchParams.get('ticket');
       const token = url.searchParams.get('token');
-      
-      if (!token) {
-        return callback('No token provided', false);
+
+      if (ticket) {
+        const res = verifyWsTicket(ticket, { keyring: ticketKeyring });
+        return res.valid ? callback(null, true) : callback(res.errorCode || 'AUTHENTICATION_TICKET_INVALID', false);
       }
-      
-      jwt.verify(token, publicKey, { algorithms: ['RS256'] });
-      callback(null, true);
+
+      if (token) {
+        jwt.verify(token, publicKey, { algorithms: ['RS256'] });
+        return callback(null, true);
+      }
+
+      // Allow handshake.auth.ticket to be validated by io.use(createSocketIoTicketMiddleware)
+      return callback(null, true);
     } catch (err) {
-      callback('Invalid or expired token', false);
+      return callback('Invalid or expired token', false);
     }
   }
 });
+io.use(createSocketIoTicketMiddleware({ keyring: ticketKeyring, legacyPublicKey: publicKey }));
 const redisAdapter = typeof pubsubAdapter.createSocketIoAdapter === 'function' ? pubsubAdapter.createSocketIoAdapter() : null;
 voiceSignalling.initVoiceSignalling(io, { pubsubAdapter, redisAdapter });
 
@@ -187,11 +198,18 @@ if (fs.existsSync(distPath)) {
   app.use(express.static(distPath, staticOptions));
 }
 
+// Public JWKS Discovery Endpoint for Data Plane Ticket Key Rotation (SDR-01.3)
+app.get('/.well-known/jwks.json', (req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=30');
+  res.json(ticketKeyring.getPublicJwks());
+});
+
 // Register REST Routes (Modular architecture NFR-48)
-app.use('/api/auth',      auth.routes);
-app.use('/api/rooms',     rooms.routes);
-app.use('/api/execution', execution.routes);
-app.use('/api/voice',     voiceSignalling.routes);
+app.use('/api/auth',       auth.routes);
+app.use('/api/rooms',      rooms.routes);
+app.use('/api/workspaces', rooms.routes); // SDR-01.1 canonical alias
+app.use('/api/execution',  execution.routes);
+app.use('/api/voice',      voiceSignalling.routes);
 
 app.get('/', (req, res) => {
   res.setHeader('Cache-Control', 'no-cache');
@@ -239,11 +257,26 @@ const {
   User,
   Room,
   publicKey,
+  ticketKeyring,
   logger,
   pubsubAdapter,
   getIsShuttingDown: () => isShuttingDown,
   maxWsPerRoom: getMaxWsPerRoom,
 });
+
+// SDR-01 Key Rotation Hot-Reload Hook (Kubernetes Secret refresh via SIGHUP on POSIX)
+if (process.platform !== 'win32') {
+  process.on('SIGHUP', () => {
+    if (process.env.TICKET_JWKS_PATH) {
+      try {
+        const loaded = ticketKeyring.reloadFromJwksFile(process.env.TICKET_JWKS_PATH);
+        logger.info(`Reloaded ${loaded} public ticket verification key(s) on SIGHUP.`);
+      } catch (err) {
+        logger.error('Failed to reload JWKS on SIGHUP: ' + err.message);
+      }
+    }
+  });
+}
 
 // PM2 & Container Graceful Shutdown (NFR-38)
 process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));

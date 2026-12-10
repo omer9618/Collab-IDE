@@ -37,6 +37,7 @@ const WebSocket = require('ws');
 const Room = require('../models/Room');
 const logger = require('../utils/logger');
 const { evaluateUpdate, trimChatHistory, CHAT_TRIM_ORIGIN } = require('./yjsUpdateGuard');
+const { deriveCapabilities } = require('../utils/ticketAuth');
 
 // Maximum payload size per WebSocket frame (512KB) to prevent memory allocation spikes
 const MAX_WS_FRAME_BYTES = 512 * 1024;
@@ -136,10 +137,11 @@ class RoomSession {
     this.isSaving = false;
     this.lastSaveTime = Date.now();
 
-    // FR-37: Automatic Snapshots every 10 minutes
+    // FR-37: Automatic Snapshots every 10 minutes (unref so shutdown/tests never hang)
     this.snapshotTimer = setInterval(() => {
       if (!this.isSaving) this.saveToDB();
     }, 10 * 60 * 1000);
+    if (this.snapshotTimer.unref) this.snapshotTimer.unref();
 
     // Room-level diagnostics & telemetry
     this.createdAt = new Date();
@@ -236,7 +238,7 @@ class RoomSession {
     } else if (msg.type === 'broadcast_text') {
       this.broadcastText(msg.payload);
     } else if (msg.type === 'role_update') {
-      this.updateUserRole(msg.userId, msg.newRole);
+      this.updateUserRole(msg.userId, msg.newRole, msg.caps);
     } else if (msg.type === 'participants_update' && msg.payload) {
       this.broadcastText(msg.payload);
     }
@@ -244,18 +246,37 @@ class RoomSession {
 
   /**
    * Adds an authenticated WebSocket client to this room's isolated client set.
+   * Attaches authoritative role, capability bitmask (`ws.caps`), and ticket metadata (`ws.data`)
+   * for zero-DB in-memory enforcement (SDR-01.4, SDR-01.5).
    *
    * @param {WebSocket} ws - Client WebSocket instance
-   * @param {object} user - User document
+   * @param {object} user - User document or minimal zero-PII `{ _id }` ticket identity
    * @param {string} role - User role in room
+   * @param {object} [meta={}] - Optional SDR-01 ticket metadata (`caps`, `tier`, `jti`, `ticketExp`, `authMode`)
    */
-  addClient(ws, user, role) {
+  addClient(ws, user, role, meta = {}) {
     ws.roomUuid = this.roomUuid;
     ws.userId = user._id.toString();
     // Authoritative display name used to bind chat messages to the sender (FR-34).
-    // A profile rename recreates the client's provider, so this is refreshed on reconnect.
+    // Ticket connections intentionally omit PII; yjsUpdateGuard handles `undefined` safely.
     ws.displayName = typeof user.displayName === 'string' ? user.displayName : undefined;
     ws.role = role;
+    const resolvedCaps = Array.isArray(meta.caps) ? meta.caps : deriveCapabilities(role);
+    ws.caps = new Set(resolvedCaps);
+    ws.tier = meta.tier || 'free';
+    ws.authMode = meta.authMode || 'legacy';
+    ws.ticketJti = meta.jti || null;
+    ws.ticketExp = meta.ticketExp || null;
+    ws.data = {
+      userId: ws.userId,
+      roomId: this.roomUuid,
+      role: ws.role,
+      caps: resolvedCaps,
+      tier: ws.tier,
+      jti: ws.ticketJti,
+      exp: ws.ticketExp,
+      authMode: ws.authMode,
+    };
     ws.isAlive = true;
 
     this.clients.add(ws);
@@ -362,17 +383,25 @@ class RoomSession {
   }
 
   /**
-   * Dynamically updates a user's role across all their active WebSockets in this room (NFR-19).
+   * Dynamically updates a user's role & capabilities across all active WebSockets in this room (NFR-19, SDR-01.5).
+   * Atomically mutates in-memory `client.role`, `client.caps`, and `client.data` BEFORE broadcasting.
    *
    * @param {string} userId - User ID to update
    * @param {string} newRole - New role ('Owner' | 'Room Leader' | 'Editor' | 'Viewer')
+   * @param {string[]|null} [explicitCaps=null] - Optional explicit capability override
    */
-  updateUserRole(userId, newRole) {
+  updateUserRole(userId, newRole, explicitCaps = null) {
     const targetId = userId.toString();
+    const nextCaps = Array.isArray(explicitCaps) ? explicitCaps : deriveCapabilities(newRole);
     for (const client of this.clients) {
       if (client.userId === targetId) {
         client.role = newRole;
-        this.safeSend(client, JSON.stringify({ type: 'role_update', role: newRole }));
+        client.caps = new Set(nextCaps);
+        if (client.data) {
+          client.data.role = newRole;
+          client.data.caps = [...nextCaps];
+        }
+        this.safeSend(client, JSON.stringify({ type: 'role_update', role: newRole, caps: nextCaps }));
         logger.audit('ROLE_UPDATED', { userId: targetId, roomId: this.roomUuid, newRole });
       }
     }
@@ -498,9 +527,13 @@ class RoomSession {
         decoding.readVarUint(decoder); // skip messageSync (0)
         decoding.readVarUint(decoder); // skip sync message type (1 | 2)
         const extractedUpdate = decoding.readVarUint8Array(decoder);
+        // Enforce both role AND live capability set (SDR-01.5): if `crdt:write` was revoked
+        // (e.g. room closed or capability stripped), treat socket as read-only Viewer for doc writes.
+        const effectiveRole =
+          ws.caps instanceof Set && !ws.caps.has('crdt:write') ? 'Viewer' : ws.role;
         const verdict = evaluateUpdate(extractedUpdate, this.ydoc, {
           roomUuid: this.roomUuid,
-          role: ws.role,
+          role: effectiveRole,
           userId: ws.userId,
           displayName: ws.displayName,
         });
@@ -696,6 +729,7 @@ class RoomManager {
         }
       }
     }, 60 * 1000); // Check every minute
+    if (this.inactiveRoomSweepTimer.unref) this.inactiveRoomSweepTimer.unref();
   }
 
   /**
@@ -873,24 +907,28 @@ class RoomManager {
   }
 
   /**
-   * Updates a user's role across their active WebSockets in a room (NFR-19).
+   * Updates a user's role and capabilities across their active WebSockets in a room (NFR-19, SDR-01.5).
    * Relays locally and publishes to cluster nodes via Pub/Sub adapter (NFR-53).
    *
    * @param {string} roomUuid - Target room UUID
    * @param {string} userId - User ID
    * @param {string} newRole - New role
+   * @param {string[]|null} [explicitCaps=null] - Optional explicit capability override
    */
-  updateClientRole(roomUuid, userId, newRole) {
+  updateClientRole(roomUuid, userId, newRole, explicitCaps = null) {
+    const nextCaps = Array.isArray(explicitCaps) ? explicitCaps : deriveCapabilities(newRole);
     const session = this.rooms.get(roomUuid);
     if (session) {
-      session.updateUserRole(userId, newRole);
+      session.updateUserRole(userId, newRole, nextCaps);
     }
     if (this.pubsubAdapter && typeof this.pubsubAdapter.publish === 'function') {
       this.pubsubAdapter.publish(`collab:room:${roomUuid}`, {
         originNodeId: this.nodeId,
         type: 'role_update',
+        roomId: roomUuid,
         userId,
         newRole,
+        caps: nextCaps,
       });
     }
   }

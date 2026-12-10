@@ -13,6 +13,7 @@
  */
 
 const { generateAccessToken, verifyAccessToken } = require('../../utils/jwt');
+const ticketAuth = require('../../utils/ticketAuth');
 const authRoutes = require('../../routes/auth');
 const authMiddleware = require('../../middleware/auth');
 const passwordPolicy = require('../../utils/passwordPolicy');
@@ -120,6 +121,8 @@ module.exports = {
   },
   passwordPolicy,
   keys,
+  ticketKeyring: keys.ticketKeyring,
+  ticketAuth,
   generateAccessToken,
   verifyAccessToken,
   validatePassword,
