@@ -1,0 +1,176 @@
+@startuml CollabIDE_Architecture_v2
+!theme plain
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName "Segoe UI, Helvetica, Arial, sans-serif"
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam arrowColor #34495E
+skinparam arrowFontColor #2C3E50
+skinparam arrowFontSize 11
+skinparam packageBorderColor #7F8C8D
+skinparam packageFontColor #2C3E50
+skinparam packageFontStyle bold
+
+title CollabIDE v2: Dual-Profile Distributed Architecture\n(Single Codebase: Hetzner Docker Compose Demo + AWS EKS 100k Benchmark)
+
+' ====================================================================
+' CLIENT & LOAD TIER
+' ====================================================================
+package "1. Client & Load Generation Tier" #F8F9FA {
+    actor "Developer Browser" as Browser #E8F4F8
+    note bottom of Browser
+      • React 18 + Monaco Editor
+      • Yjs CRDT Client (Binary Uint8Array)
+      • xterm.js Web Terminal
+      • WebRTC Peer Audio (Mesh)
+    end note
+
+    component "Distributed k6 Runner Fleet\n(AWS Spot Instances / K8s Jobs)" as K6Load #FADBD8
+    note bottom of K6Load
+      • 10-12 Headless Worker Nodes
+      • 100,000 Concurrent Virtual Users
+      • State-Vector Handshake & 20wpm Typing
+      • Ephemeral Port Tuning (Multi-IP)
+    end note
+}
+
+' ====================================================================
+' CONTROL PLANE
+' ====================================================================
+package "2. Control Plane (Stateless HTTP)" #EBF5FB {
+    component "REST API Fleet\n(Express / Node.js)" as RestAPI #D4E6F1
+    note right of RestAPI
+      • Handles Login & OAuth (GitHub)
+      • Workspace Permissions & CRUD
+      • Issues Signed RS256 JWT Tickets:
+        <b>{ roomId, userId, role, exp: +60s }</b>
+      • Horizontal Pod Autoscaler (HPA on CPU)
+    end note
+
+    database "MongoDB Atlas (Cold Store)\nUsers & Workspaces" as MongoCold #D5F5E3
+}
+
+' ====================================================================
+' DATA PLANE INGRESS
+' ====================================================================
+package "3. Real-Time Ingress & Routing (L4 / L7)" #FEF9E7 {
+    component "AWS Network Load Balancer (NLB)\nLayer 4 TCP Pass-Through" as NLB #FCF3CF
+    
+    component "Envoy Proxy Fleet\n(Consistent Ring-Hash Ingress)" as Envoy #FDEBD0
+    note right of Envoy
+      • TLS Offloading (Port 443 -> 80)
+      • WebSocket Upgrade (`Connection: Upgrade`)
+      • <b>Consistent Ring-Hash on '?roomId'</b>
+        <i>(All room collaborators land on same pod)</i>
+      • Connection Rate Limiter (Max 1,000 conns/sec)
+      • Idle Timeout tuned to 300s
+    end note
+}
+
+' ====================================================================
+' DATA PLANE COMPUTE
+' ====================================================================
+package "4. Real-Time Application Pods (EKS / Docker Cluster)" #EAFAF1 {
+    component "Realtime Pod 1\n(Owner: Room A, C)" as Pod1 #D5F5E3
+    component "Realtime Pod 2\n(Owner: Room B, D)" as Pod2 #D5F5E3
+    component "Realtime Pod N (30-40 Replicas)\n(~2,500 Conns / 1 vCPU / 1 GiB ea)" as PodN #D5F5E3
+    
+    note bottom of PodN
+      • <b>In-Memory Yjs Doc:</b> Hot state in RAM (zero Redis for local room typing)
+      • <b>Ticket Verification:</b> Local RS256 public key check (0 DB lookups on connect)
+      • <b>Native Binary Protocol:</b> Uint8Array WebSocket frames (No zlib deflation)
+      • <b>Backpressure:</b> Edits guaranteed; drop cursor frames if socket buffer > 64KB
+      • <b>Graceful Shutdown (preStop):</b> Flushes dirty rooms before termination
+    end note
+}
+
+' ====================================================================
+' REALTIME MESSAGE BUS & PERSISTENCE
+' ====================================================================
+package "5. State Coordination & Storage Tier" #F4ECF7 {
+    database "Redis Sharded Cluster / Dragonfly\n(Off Hot Path for Keystrokes)" as RedisSharded #E8DAEF
+    note bottom of RedisSharded
+      • User Presence & Cursor Broadcasting (10-15 Hz)
+      • Cross-pod Stragglers & Room Re-hash Coordination
+      • In-Memory Active Session Heartbeats
+    end note
+
+    database "MongoDB Atlas (Durable Store)\nUpdate Log & Snapshots" as MongoHot #D5F5E3
+    note bottom of MongoHot
+      • <b>Append-only Update Buffer:</b> Batched flush every 10s
+      • <b>Compacted Snapshots:</b> Loaded once on initial room join
+      • Survives pod crashes with max 10s replay delta
+    end note
+}
+
+' ====================================================================
+' DECOUPLED CLOUD IDE WORKSPACES (OFF HOT PATH)
+' ====================================================================
+package "6. Isolated Workspace & Execution (Decoupled)" #F2F4F4 {
+    queue "Execution Job Queue\n(BullMQ / Redis)" as JobQueue #E5E7E9
+
+    component "Isolated Workspace Containers / Judge0\n(Dedicated Sandbox per Active Workspace)" as Sandbox #D5D8DC
+    note bottom of Sandbox
+      • <b>Interactive Web Terminal:</b> node-pty process bridge
+      • <b>Code Execution:</b> Capped at 1 vCPU / 512MB RAM
+      • <b>LSP Server:</b> Out-of-process Language Server Protocol
+      • Completely decoupled from realtime document typing loop
+    end note
+}
+
+' ====================================================================
+' OBSERVABILITY & TELEMETRY
+' ====================================================================
+package "7. Observability & Telemetry Tier" #EAECEE {
+    component "Prometheus Metrics Server\n(Scrapes /metrics at 5s intervals)" as Prom #D5D8DC
+    component "Grafana Dashboards\n(Real-Time Benchmark Telemetry)" as Grafana #D5D8DC
+    note bottom of Grafana
+      • Active Connections Gauge (Target: 100,000)
+      • P50, P95, P99 Sync Latency Heatmaps (< 50ms)
+      • Node.js Event Loop Lag P99 (< 50ms)
+      • Redis Pub/Sub Ops/Sec & Pod CPU/RAM Saturation
+    end note
+}
+
+' ====================================================================
+' RELATIONSHIPS & FLOW
+' ====================================================================
+' Control Plane Flow
+Browser --> RestAPI : "1. HTTP POST /api/auth/join {workspaceId}"
+RestAPI <--> MongoCold : "Verify user permissions & read workspace"
+RestAPI ..> Browser : "2. Issue RS256 Ticket {roomId, userId, exp: 60s}"
+
+' Data Plane Ingress Flow
+Browser --> NLB : "3. WSS Connection + Ticket Header"
+K6Load --> NLB : "100k Concurrent WSS Connections"
+NLB --> Envoy : "TCP Pass-Through (Port 443)"
+Envoy --> Pod1 : "4. Ring-Hash on '?roomId=A' (Pod 1 owns Room A)"
+Envoy --> Pod2 : "Ring-Hash on '?roomId=B' (Pod 2 owns Room B)"
+Envoy --> PodN : "Ring-Hash across N Pods"
+
+' Local In-Memory Sync (Hot Path)
+Pod1 <--> Pod1 : "5. Keystrokes synced in-memory\nbetween collaborators of Room A\n(Zero Redis overhead)"
+
+' Coordination & Presence (Off Hot Path)
+Pod1 <--> RedisSharded : "6. Publish/Subscribe Cursors & Presence (15Hz)"
+Pod2 <--> RedisSharded : "Cross-pod room migration sync"
+PodN <--> RedisSharded : "Session registry & stragglers"
+
+' Durable Storage Flow
+Pod1 --> MongoHot : "7. Batched Flush every 10s & SIGTERM Compact Snapshot"
+Pod2 --> MongoHot : "Batched Flush every 10s"
+PodN --> MongoHot : "Batched Flush every 10s"
+
+' Off-Hot-Path Features Flow
+Browser ..> JobQueue : "Run Code Request"
+JobQueue --> Sandbox : "Dispatch to isolated sandbox"
+Browser <..> Sandbox : "xterm.js PTY WebSocket Stream"
+
+' Telemetry Flow
+Pod1 ..> Prom : "Scrape /metrics"
+PodN ..> Prom : "Scrape /metrics"
+RedisSharded ..> Prom : "Scrape Redis stats"
+Envoy ..> Prom : "Scrape connection stats"
+Prom --> Grafana : "Render real-time dashboards"
+
+@enduml

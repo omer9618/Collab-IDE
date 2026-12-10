@@ -1,9 +1,9 @@
 /**
- * @fileoverview Authentication View Component (AuthView.jsx).
+ * @fileoverview Authentication Gateway Component (AuthView.jsx).
  *
- * Implements user authentication workflows including email/password sign-in,
- * registration with avatar color selection, Google OAuth 2.0 federation,
- * password reset requests, and secure token validation.
+ * Implements email/password sign-in, account creation with multiplayer color selection,
+ * Google OAuth 2.0 sign-in, password reset requests, and token validation inside the
+ * Collide 2.0 Event Horizon / Mineral Studio visual language.
  *
  * @module components/AuthView
  */
@@ -18,25 +18,22 @@ import {
   requestPasswordReset,
   validateResetToken,
   resetPassword,
-  validatePasswordApi,
   formatErrorMessage,
 } from '../services/api';
-import { Eye, EyeOff, Check, X, ArrowLeft, Lock, Mail, KeyRound, ShieldAlert, ShieldCheck, Loader2 } from 'lucide-react';
+import { Eye, EyeOff, Check, ArrowLeft, KeyRound, Sun, Moon } from 'lucide-react';
+import GalaxyCanvas from './GalaxyCanvas';
+import CollideLogo from './CollideLogo';
 
-const USER_COLORS = ['#1a73e8', '#1e8e3e', '#f9ab00', '#a142f4', '#e52592'];
+const USER_COLORS = ['#38BDF8', '#A78BFA', '#34D399', '#FB923C', '#F472B6'];
 
-/**
- * Authentication View component.
- *
- * @param {Object} props - Component properties.
- * @param {Function} props.onAuthSuccess - Callback invoked upon successful authentication.
- * @param {string} [props.initialResetToken] - Token parsed from query parameter for password reset.
- * @param {Function} [props.onClearResetToken] - Callback invoked to reset password reset state.
- * @returns {React.ReactElement} Authentication form container.
- */
-export default function AuthView({ onAuthSuccess, initialResetToken, onClearResetToken }) {
-  // Tabs: 'signin' | 'signup' | 'forgot' | 'reset'
-  const [activeTab, setActiveTab] = useState(initialResetToken ? 'reset' : 'signin');
+export default function AuthView({
+  onAuthSuccess,
+  initialTab = 'signin',
+  initialResetToken,
+  onClearResetToken,
+  onBackToLanding,
+}) {
+  const [activeTab, setActiveTab] = useState(initialResetToken ? 'reset' : initialTab);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -47,7 +44,6 @@ export default function AuthView({ onAuthSuccess, initialResetToken, onClearRese
   const [loading, setLoading] = useState(false);
   const [googleClientId, setGoogleClientId] = useState('');
 
-  // Password reset specific state
   const [resetToken, setResetToken] = useState(initialResetToken || '');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -58,16 +54,15 @@ export default function AuthView({ onAuthSuccess, initialResetToken, onClearRese
   const [resetTargetEmail, setResetTargetEmail] = useState('');
   const [resetSuccess, setResetSuccess] = useState(false);
 
-  // NFR-16: HaveIBeenPwned live breach check states
-  const [breachCheck, setBreachCheck] = useState({ checking: false, isPwned: false, breachCount: 0, checked: false, message: '' });
-  const [resetBreachCheck, setResetBreachCheck] = useState({ checking: false, isPwned: false, breachCount: 0, checked: false, message: '' });
-
-  // Theme state for pre-auth login view
   const [isLight, setIsLight] = useState(
-    () => document.documentElement.classList.contains('light') || localStorage.getItem('collabide_theme') === 'light'
+    () =>
+      document.documentElement.classList.contains('light') ||
+      localStorage.getItem('collabide_theme') === 'light'
   );
 
   const toggleTheme = () => {
+    document.documentElement.classList.add('theme-transition');
+    setTimeout(() => document.documentElement.classList.remove('theme-transition'), 260);
     const nextIsLight = !isLight;
     setIsLight(nextIsLight);
     if (nextIsLight) {
@@ -83,7 +78,12 @@ export default function AuthView({ onAuthSuccess, initialResetToken, onClearRese
     }
   };
 
-  // Fetch Google client ID from backend
+  useEffect(() => {
+    if (!initialResetToken && (initialTab === 'signin' || initialTab === 'signup')) {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab, initialResetToken]);
+
   useEffect(() => {
     async function loadConfig() {
       try {
@@ -96,7 +96,6 @@ export default function AuthView({ onAuthSuccess, initialResetToken, onClearRese
     loadConfig();
   }, []);
 
-  // Validate reset token if provided
   useEffect(() => {
     if (initialResetToken) {
       setResetToken(initialResetToken);
@@ -127,12 +126,11 @@ export default function AuthView({ onAuthSuccess, initialResetToken, onClearRese
 
   const handleGoogleSignIn = () => {
     if (!googleClientId) {
-      setError('Google configuration is not loaded yet. Please try again.');
+      setError('Google sign-in is still loading. Please try again in a moment.');
       return;
     }
-
     if (!window.google) {
-      setError('Google Sign-In is unavailable. Please check your internet connection or ad blocker.');
+      setError('Google sign-in is unavailable. Please check your connection or ad blocker.');
       return;
     }
 
@@ -156,19 +154,18 @@ export default function AuthView({ onAuthSuccess, initialResetToken, onClearRese
         },
         error_callback: (err) => {
           if (err && (err.type === 'popup_closed' || err.error === 'popup_closed_by_user')) {
-            setError('Google sign-in window was closed. Please try again.');
+            setError('Google sign-in window was closed.');
           } else {
             setError('Unable to sign in with Google. Please try again.');
           }
         },
       });
       client.requestAccessToken();
-    } catch (err) {
+    } catch {
       setError('Unable to initialize Google sign-in. Please try again.');
     }
   };
 
-  // Sign In / Sign Up Submit
   const handleAuthSubmit = async (e) => {
     e.preventDefault();
     setError('');
@@ -180,17 +177,17 @@ export default function AuthView({ onAuthSuccess, initialResetToken, onClearRese
         const data = await loginUser({ email, password });
         onAuthSuccess(data.user);
       } catch (err) {
-        setError(formatErrorMessage(err, 'Authentication failed. Please check your credentials and try again.'));
+        setError(formatErrorMessage(err, 'Sign in failed. Check your email and password and try again.'));
       } finally {
         setLoading(false);
       }
     } else {
-      if (!displayName) {
-        setError('Display name is required for registration.');
+      if (!displayName.trim()) {
+        setError('Please enter a display name.');
         return;
       }
       if (!signupComplexityValid) {
-        setError('Password must be at least 8 characters long and contain at least one uppercase letter, one lowercase letter, one number, and one special character.');
+        setError('Password must meet all requirements listed below.');
         return;
       }
       if (password !== confirmPassword) {
@@ -200,9 +197,8 @@ export default function AuthView({ onAuthSuccess, initialResetToken, onClearRese
 
       setLoading(true);
       try {
-        const data = await registerUser({ email, password, displayName, avatarColor });
+        const data = await registerUser({ email, password, displayName: displayName.trim(), avatarColor });
         if (data.verificationToken) {
-          // Instant intuitive onboarding (NFR-45): Automatically verify and log the user in
           try {
             await verifyEmail(data.verificationToken);
             const loginData = await loginUser({ email, password });
@@ -212,231 +208,236 @@ export default function AuthView({ onAuthSuccess, initialResetToken, onClearRese
             console.warn('Auto-verification failed, falling back to sign-in:', autoErr);
           }
         }
-        setMessage(data.message || 'Registration successful! Please sign in with your credentials.');
+        setMessage(data.message || 'Account created. You can sign in now.');
         setActiveTab('signin');
         setPassword('');
         setConfirmPassword('');
       } catch (err) {
-        setError(formatErrorMessage(err, 'Registration failed. Please try again.'));
+        setError(formatErrorMessage(err, 'Could not create account. Please try again.'));
       } finally {
         setLoading(false);
       }
     }
   };
 
-  // Forgot Password Request Submit (FR-09)
   const handleForgotSubmit = async (e) => {
     e.preventDefault();
     if (!email) {
-      setError('Please enter your email address');
+      setError('Please enter your email address.');
       return;
     }
-
     setError('');
     setMessage('');
     setLoading(true);
-
     try {
       const res = await requestPasswordReset(email.trim().toLowerCase());
-      setMessage(
-        res.message ||
-          'If the email matches a registered account, a password reset link has been dispatched (and logged in the backend console).'
-      );
+      setMessage(res.message || 'If that email is registered, a password reset link has been sent.');
     } catch (err) {
-      setError(formatErrorMessage(err, 'Failed to request password reset. Please try again.'));
+      setError(formatErrorMessage(err, 'Could not send reset link. Please try again.'));
     } finally {
       setLoading(false);
     }
   };
 
-  // Reset Password Execution Submit (FR-09)
   const handleResetSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setMessage('');
 
     if (!newPassword || !confirmPassword) {
-      setError('Please fill in both password fields');
+      setError('Please fill in both password fields.');
       return;
     }
-
     if (newPassword !== confirmPassword) {
-      setError('Passwords do not match');
+      setError('Passwords do not match.');
       return;
     }
 
     const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
     if (!PASSWORD_REGEX.test(newPassword)) {
-      setError(
-        'Password must be at least 8 characters long and contain at least one uppercase letter, one lowercase letter, one number, and one special character.'
-      );
+      setError('Password must be at least 8 characters and include uppercase, lowercase, a number, and a symbol.');
       return;
     }
 
     setLoading(true);
-
     try {
       const res = await resetPassword({ token: resetToken, newPassword });
       setResetSuccess(true);
-      setMessage(res.message || 'Password has been reset successfully. All active sessions have been revoked.');
+      setMessage(res.message || 'Password updated. All previous sessions have been signed out.');
       onClearResetToken?.();
-
-      // Clear sensitive form state
       setNewPassword('');
       setConfirmPassword('');
     } catch (err) {
-      setError(formatErrorMessage(err, 'Failed to reset password. The link may have expired or already been used.'));
+      setError(formatErrorMessage(err, 'Could not reset password. The link may have expired.'));
     } finally {
       setLoading(false);
     }
   };
 
-  // Password complexity checks for Sign Up (NFR-16)
   const signupHasLength = password.length >= 8;
   const signupHasUpper = /[A-Z]/.test(password);
   const signupHasLower = /[a-z]/.test(password);
   const signupHasNumber = /\d/.test(password);
   const signupHasSpecial = /[^A-Za-z0-9]/.test(password);
   const signupPasswordsMatch = password.length > 0 && password === confirmPassword;
-  const signupComplexityValid = signupHasLength && signupHasUpper && signupHasLower && signupHasNumber && signupHasSpecial;
+  const signupComplexityValid =
+    signupHasLength && signupHasUpper && signupHasLower && signupHasNumber && signupHasSpecial;
 
-  // Password complexity checks for Reset Password (NFR-16)
   const hasLength = newPassword.length >= 8;
   const hasUpper = /[A-Z]/.test(newPassword);
   const hasLower = /[a-z]/.test(newPassword);
   const hasNumber = /\d/.test(newPassword);
   const hasSpecial = /[^A-Za-z0-9]/.test(newPassword);
   const passwordsMatch = newPassword.length > 0 && newPassword === confirmPassword;
-  const resetComplexityValid = hasLength && hasUpper && hasLower && hasNumber && hasSpecial;
+  const resetComplexityValid =
+    hasLength && hasUpper && hasLower && hasNumber && hasSpecial && passwordsMatch;
 
-  // Live breach checks disabled by user preference
+  const inputClass =
+    'w-full h-11 bg-surface-elevated border border-outline rounded-lg px-3.5 text-[13px] text-on-surface placeholder:text-on-surface-muted/65 transition-colors focus:border-accent-nebula focus:outline-none focus:ring-1 focus:ring-accent-nebula/40';
 
   return (
-    <div className="bg-[#0d0e0f] text-[#e3e2e3] font-ui text-[13px] h-screen flex overflow-hidden w-full">
-      {/* Left Side: Hero Section */}
-      <section className="hidden lg:flex w-1/2 bg-[#0d0e0f] p-8 flex-col justify-between relative overflow-hidden">
-        <div className="absolute inset-0 opacity-10 pointer-events-none">
-          <img
-            alt="Background Pattern"
-            className="w-full h-full object-cover grayscale"
-            src="https://lh3.googleusercontent.com/aida/AP1WRLv9qWf1XDlcw4ubvHO07TFEEDuJXFaVKbthxEN2QPbSm3zoYaNLjxl3F8SCkxjy2UUyLB3K9pXwKoIq8ngDndHF6pI-TTenwEiDCChXUY-myS_Le_BP9fAJCq8pMFu8ou75st7Ktlih8CYAXei-JiU_ngDf4oRALrGdH6eoyxa3NH7jRvKz1EZHGZvDDREd_YKYWljEInpge4INo9bzqTvI16qONknUQbWbmAO16_aVXXemJuzhwhc0HmTn"
-          />
+    <div className="h-screen w-full flex bg-surface text-on-surface font-ui overflow-hidden">
+      {/* Left Ambient Event Horizon Stage (Desktop) */}
+      <section className="hidden lg:flex w-[52%] h-full shrink-0 relative bg-[#04040a] text-[#f1f4ff] p-10 flex-col justify-between overflow-hidden border-r border-white/10">
+        <div className="absolute inset-0 pointer-events-none">
+          <GalaxyCanvas mode="eclipse" />
         </div>
-        <div className="relative z-10 max-w-md my-auto xl:ml-16">
-          <h1 className="text-[36px] font-semibold text-[#e3e2e2] leading-tight mb-4">
-            Code together, <br />in real time.
-          </h1>
-          <p className="text-[#c0c7d3] text-[16px] leading-relaxed mb-12">
-            A collaborative IDE with live editing, voice chat, and instant code execution.
-          </p>
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background:
+              'radial-gradient(ellipse at center, rgba(4,4,10,0.38) 0%, rgba(4,4,10,0.68) 100%)',
+          }}
+        />
 
-          <div className="space-y-8">
-            <div className="flex items-start space-x-4 group">
-              <div className="mt-1 w-10 h-10 flex-shrink-0 flex items-center justify-center rounded-lg bg-[#1f2021] border border-[#404751] text-[#9fcaff] group-hover:border-[#9fcaff] transition-colors">
-                <span className="material-symbols-outlined">sync_alt</span>
-              </div>
-              <div>
-                <h3 className="text-[14px] font-medium text-[#e3e2e3]">Real-time sync</h3>
-                <p className="text-[13px] text-[#c0c7d3]">
-                  Sub-millisecond latency updates across all connected clients.
-                </p>
-              </div>
-            </div>
-            <div className="flex items-start space-x-4 group">
-              <div className="mt-1 w-10 h-10 flex-shrink-0 flex items-center justify-center rounded-lg bg-[#1f2021] border border-[#404751] text-[#9fcaff] group-hover:border-[#9fcaff] transition-colors">
-                <span className="material-symbols-outlined">mic</span>
-              </div>
-              <div>
-                <h3 className="text-[14px] font-medium text-[#e3e2e3]">Voice chat</h3>
-                <p className="text-[13px] text-[#c0c7d3]">Built-in spatial audio for seamless team communication.</p>
-              </div>
-            </div>
-            <div className="flex items-start space-x-4 group">
-              <div className="mt-1 w-10 h-10 flex-shrink-0 flex items-center justify-center rounded-lg bg-[#1f2021] border border-[#404751] text-[#9fcaff] group-hover:border-[#9fcaff] transition-colors">
-                <span className="material-symbols-outlined">terminal</span>
-              </div>
-              <div>
-                <h3 className="text-[14px] font-medium text-[#e3e2e3]">Code execution</h3>
-                <p className="text-[13px] text-[#c0c7d3]">
-                  Secure sandboxed runtime for over 25+ programming languages.
-                </p>
-              </div>
-            </div>
-          </div>
+        <div className="relative z-10 flex items-center justify-between">
+          {onBackToLanding ? (
+            <button
+              type="button"
+              onClick={onBackToLanding}
+              className="text-white/95 hover:text-white transition-colors cursor-pointer"
+            >
+              <CollideLogo size={18} />
+            </button>
+          ) : (
+            <CollideLogo size={18} />
+          )}
+
+          {onBackToLanding ? (
+            <button
+              type="button"
+              onClick={onBackToLanding}
+              className="inline-flex items-center gap-1.5 text-xs text-white/55 hover:text-white transition-colors cursor-pointer"
+            >
+              <ArrowLeft size={13} />
+              <span>Home</span>
+            </button>
+          ) : null}
         </div>
-        <div className="relative z-10 xl:ml-16">
-          <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-[#8a919d]/50">
-            BAHRIA UNIVERSITY FYP · BSE 2026
+
+        <div className="relative z-10 max-w-md my-auto">
+          <h1 className="display-editorial hero-gradient-text text-[42px] leading-[1.08]">
+            Open a tab. Start building together.
+          </h1>
+          <p className="text-sm text-white/60 mt-4 leading-relaxed max-w-sm">
+            Write code with your team in real time, talk inside your workspace, and run projects from any browser.
           </p>
+        </div>
+
+        <div className="relative z-10 flex items-center justify-between text-xs text-white/40">
+          <span>Browser-native IDE</span>
+          <span>Zero local setup</span>
         </div>
       </section>
 
-      {/* Right Side: Auth Card Section */}
-      <section className="w-full lg:w-1/2 flex items-center justify-center p-8 bg-[#121314] relative">
-        <button
-          onClick={toggleTheme}
-          type="button"
-          className="absolute top-6 right-6 p-2 rounded-lg text-text-muted hover:text-text-primary hover:bg-[#252626] transition-colors"
-          title={`Switch to ${isLight ? 'Dark' : 'Light'} Mode`}
-        >
-          {isLight ? (
-            <span className="material-symbols-outlined text-[20px] text-amber-500">light_mode</span>
-          ) : (
-            <span className="material-symbols-outlined text-[20px]">dark_mode</span>
-          )}
-        </button>
-
-        <div className="w-full max-w-[440px] bg-[#1b1c1c] border border-[#404751] rounded-lg p-10 shadow-xl overflow-y-auto max-h-[92vh]">
-          {/* Logo */}
-          <div
-            className="flex items-center justify-center space-x-2 mb-8 cursor-pointer select-none"
-            onClick={() => {
-              setActiveTab('signin');
-              setError('');
-              setMessage('');
-              onClearResetToken?.();
-            }}
-          >
-            <span className="text-2xl font-bold tracking-tight app-logo" style={{ color: 'var(--text-primary)' }}>collide.</span>
+      {/* Right Swiss Auth Surface */}
+      <section className="w-full lg:w-[48%] h-full overflow-y-auto bg-surface relative">
+        <div className="min-h-full flex flex-col justify-between p-6 sm:p-10">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3 lg:hidden">
+            {onBackToLanding ? (
+              <button
+                type="button"
+                onClick={onBackToLanding}
+                className="text-on-surface hover:opacity-80 transition-opacity cursor-pointer"
+              >
+                <CollideLogo size={17} />
+              </button>
+            ) : (
+              <CollideLogo size={17} />
+            )}
           </div>
+          <div className="ml-auto flex items-center gap-2">
+            {onBackToLanding ? (
+              <button
+                type="button"
+                onClick={onBackToLanding}
+                className="lg:hidden px-2.5 py-1.5 text-xs text-on-surface-muted hover:text-on-surface transition-colors cursor-pointer"
+              >
+                Home
+              </button>
+            ) : null}
+            <button
+              onClick={toggleTheme}
+              type="button"
+              className="w-9 h-9 rounded-lg border border-outline-subtle bg-surface-panel text-on-surface-variant hover:text-on-surface hover:bg-surface-hover transition-colors flex items-center justify-center cursor-pointer"
+              title={`Switch to ${isLight ? 'Dark' : 'Light'} Mode`}
+              aria-label={`Switch to ${isLight ? 'Dark' : 'Light'} Mode`}
+            >
+              {isLight ? <Moon size={16} /> : <Sun size={16} />}
+            </button>
+          </div>
+        </div>
 
-          {/* Tab Switcher (Visible in Signin / Signup mode) */}
+        <div className="w-full max-w-[390px] mx-auto my-auto py-8">
+          {/* Heading & Tab Switcher */}
           {(activeTab === 'signin' || activeTab === 'signup') && (
-            <div className="flex border-b border-[#404751] mb-8">
-              <button
-                type="button"
-                className={`flex-1 pb-4 text-[14px] font-medium transition-all border-b-2 ${
-                  activeTab === 'signin'
-                    ? 'text-[#9fcaff] border-[#9fcaff]'
-                    : 'text-[#c0c7d3] border-transparent hover:text-[#e3e2e3]'
-                }`}
-                onClick={() => {
-                  setActiveTab('signin');
-                  setError('');
-                  setMessage('');
-                }}
-              >
-                Sign in
-              </button>
-              <button
-                type="button"
-                className={`flex-1 pb-4 text-[14px] font-medium transition-all border-b-2 ${
-                  activeTab === 'signup'
-                    ? 'text-[#9fcaff] border-[#9fcaff]'
-                    : 'text-[#c0c7d3] border-transparent hover:text-[#e3e2e3]'
-                }`}
-                onClick={() => {
-                  setActiveTab('signup');
-                  setError('');
-                  setMessage('');
-                }}
-              >
-                Create account
-              </button>
+            <div className="mb-7">
+              <h2 className="display-editorial text-[28px] text-on-surface">
+                {activeTab === 'signin' ? 'Welcome back' : 'Create your account'}
+              </h2>
+              <p className="text-[13px] text-on-surface-muted mt-1.5">
+                {activeTab === 'signin'
+                  ? 'Sign in to open your workspaces.'
+                  : 'Get started in seconds — no installation needed.'}
+              </p>
+
+              <div className="flex border-b border-outline-subtle mt-6">
+                <button
+                  type="button"
+                  className={`flex-1 pb-3 text-[13px] font-medium transition-colors border-b-2 cursor-pointer ${
+                    activeTab === 'signin'
+                      ? 'text-on-surface border-accent-nebula'
+                      : 'text-on-surface-muted border-transparent hover:text-on-surface'
+                  }`}
+                  onClick={() => {
+                    setActiveTab('signin');
+                    setError('');
+                    setMessage('');
+                  }}
+                >
+                  Sign in
+                </button>
+                <button
+                  type="button"
+                  className={`flex-1 pb-3 text-[13px] font-medium transition-colors border-b-2 cursor-pointer ${
+                    activeTab === 'signup'
+                      ? 'text-on-surface border-accent-nebula'
+                      : 'text-on-surface-muted border-transparent hover:text-on-surface'
+                  }`}
+                  onClick={() => {
+                    setActiveTab('signup');
+                    setError('');
+                    setMessage('');
+                  }}
+                >
+                  Create account
+                </button>
+              </div>
             </div>
           )}
 
-          {/* Header for Forgot Password */}
           {activeTab === 'forgot' && (
             <div className="mb-6 space-y-2">
               <button
@@ -446,130 +447,112 @@ export default function AuthView({ onAuthSuccess, initialResetToken, onClearRese
                   setError('');
                   setMessage('');
                 }}
-                className="inline-flex items-center gap-1.5 text-xs text-[#9fcaff] hover:underline mb-2"
+                className="inline-flex items-center gap-1.5 text-xs text-on-surface-muted hover:text-on-surface transition-colors cursor-pointer mb-2"
               >
                 <ArrowLeft size={14} />
-                Back to Sign in
+                <span>Back to sign in</span>
               </button>
-              <h2 className="text-[20px] font-semibold text-[#e3e2e2]">Reset your password</h2>
-              <p className="text-[13px] text-[#c0c7d3] leading-relaxed">
-                Enter your account email below. We will send a single-use reset link valid for <strong>30 minutes</strong>.
+              <h2 className="display-editorial text-[26px] text-on-surface">Reset your password</h2>
+              <p className="text-[13px] text-on-surface-muted leading-relaxed">
+                Enter your email and we&apos;ll send a single-use reset link valid for 30 minutes.
               </p>
             </div>
           )}
 
-          {/* Header for Reset Password */}
           {activeTab === 'reset' && (
             <div className="mb-6 space-y-2">
-              <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded bg-[#007acc]/10 border border-[#007acc]/30 text-[#9fcaff] text-xs font-mono mb-1">
+              <div className="inline-flex items-center gap-1.5 text-xs text-accent-nebula font-code mb-1">
                 <KeyRound size={13} />
-                Single-Use Reset Link (30m)
+                <span>Password recovery</span>
               </div>
-              <h2 className="text-[20px] font-semibold text-[#e3e2e2]">Set new password</h2>
+              <h2 className="display-editorial text-[26px] text-on-surface">Set a new password</h2>
               {resetTargetEmail ? (
-                <p className="text-[13px] text-[#c0c7d3]">
-                  Resetting credentials for account: <strong className="text-white font-mono">{resetTargetEmail}</strong>
+                <p className="text-[13px] text-on-surface-muted">
+                  Updating account <span className="text-on-surface font-code">{resetTargetEmail}</span>
                 </p>
               ) : (
-                <p className="text-[13px] text-[#c0c7d3] leading-relaxed">
-                  Enter your new password below. All existing active sessions will be revoked for security.
+                <p className="text-[13px] text-on-surface-muted leading-relaxed">
+                  Choose a strong new password. Existing sessions will be signed out for security.
                 </p>
               )}
             </div>
           )}
 
-          {/* Error Banner */}
-          {error && (
-            <div className="mb-5 p-3 bg-red-950/40 border border-[#d93025]/30 rounded-lg text-[#d93025] text-[13px] flex items-start space-x-2 animate-in fade-in">
-              <span className="material-symbols-outlined text-[18px] mt-0.5">error</span>
-              <span className="flex-1 leading-snug">{error}</span>
+          {error ? (
+            <div className="mb-5 px-3.5 py-2.5 bg-red-500/10 border border-accent-red/35 rounded-lg text-accent-red text-xs leading-relaxed">
+              {error}
             </div>
-          )}
+          ) : null}
 
-          {/* Success Banner */}
-          {message && (
-            <div className="mb-5 p-3 bg-green-950/40 border border-[#1e8e3e]/30 rounded-lg text-[#1e8e3e] text-[13px] flex items-start space-x-2 animate-in fade-in">
-              <span className="material-symbols-outlined text-[18px] mt-0.5">check_circle</span>
-              <span className="flex-1 leading-snug">{message}</span>
+          {message ? (
+            <div className="mb-5 px-3.5 py-2.5 bg-emerald-500/10 border border-accent-green/35 rounded-lg text-accent-green text-xs leading-relaxed">
+              {message}
             </div>
-          )}
+          ) : null}
 
-          {/* ─────────────────────────────────────────────────────────────
-              VIEW 1: SIGN IN & SIGN UP FORMS
-             ───────────────────────────────────────────────────────────── */}
+          {/* Sign In / Create Account Form */}
           {(activeTab === 'signin' || activeTab === 'signup') && (
-            <form className="space-y-6" onSubmit={handleAuthSubmit}>
-              <div className="space-y-2">
-                <label className="text-[11px] font-medium uppercase tracking-widest text-[#c0c7d3]" htmlFor="email">
-                  Email Address
+            <form className="space-y-4" onSubmit={handleAuthSubmit}>
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium text-on-surface-variant" htmlFor="email">
+                  Email
                 </label>
-                <div className="relative">
-                  <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[#8a919d] text-[20px]">
-                    mail
-                  </span>
-                  <input
-                    id="email"
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="dev@collabide.io"
-                    className="w-full h-11 bg-[#0d0e0f] border border-[#404751] rounded-lg pl-10 pr-4 text-[13px] text-[#e3e2e3] placeholder:text-[#8a919d]/40 transition-all focus:border-[#9fcaff] focus:outline-none focus:ring-1 focus:ring-[#9fcaff]/50"
-                  />
-                </div>
+                <input
+                  id="email"
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@team.dev"
+                  className={inputClass}
+                />
               </div>
 
               {activeTab === 'signup' && (
                 <>
-                  <div className="space-y-2">
-                    <label
-                      className="text-[11px] font-medium uppercase tracking-widest text-[#c0c7d3]"
-                      htmlFor="displayName"
-                    >
-                      Display Name
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium text-on-surface-variant" htmlFor="displayName">
+                      Display name
                     </label>
-                    <div className="relative">
-                      <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[#8a919d] text-[20px]">
-                        person
-                      </span>
-                      <input
-                        id="displayName"
-                        type="text"
-                        required
-                        value={displayName}
-                        onChange={(e) => setDisplayName(e.target.value)}
-                        placeholder="e.g. John Doe"
-                        className="w-full h-11 bg-[#0d0e0f] border border-[#404751] rounded-lg pl-10 pr-4 text-[13px] text-[#e3e2e3] placeholder:text-[#8a919d]/40 transition-all focus:border-[#9fcaff] focus:outline-none focus:ring-1 focus:ring-[#9fcaff]/50"
-                      />
-                    </div>
+                    <input
+                      id="displayName"
+                      type="text"
+                      required
+                      value={displayName}
+                      onChange={(e) => setDisplayName(e.target.value)}
+                      placeholder="Alex Rivera"
+                      className={inputClass}
+                    />
                   </div>
 
-                  <div className="space-y-2">
-                    <label className="text-[11px] font-medium uppercase tracking-widest text-[#c0c7d3]">
-                      Choose Avatar Color
-                    </label>
-                    <div className="flex gap-2.5">
-                      {USER_COLORS.map((color) => (
-                        <button
-                          key={color}
-                          type="button"
-                          className={`w-6 h-6 rounded-full transition-all border ${
-                            avatarColor === color
-                              ? 'ring-2 ring-border-active border-transparent'
-                              : 'border-transparent'
-                          }`}
-                          style={{ backgroundColor: color }}
-                          onClick={() => setAvatarColor(color)}
-                        />
-                      ))}
+                  <div className="space-y-1.5">
+                    <span className="block text-xs font-medium text-on-surface-variant">Cursor color</span>
+                    <div className="flex items-center gap-2.5 pt-0.5">
+                      {USER_COLORS.map((color) => {
+                        const selected = avatarColor === color;
+                        return (
+                          <button
+                            key={color}
+                            type="button"
+                            onClick={() => setAvatarColor(color)}
+                            aria-label={`Select cursor color ${color}`}
+                            className={`w-6 h-6 rounded-full transition-transform cursor-pointer flex items-center justify-center ${
+                              selected ? 'scale-110 ring-2 ring-offset-2 ring-offset-surface ring-on-surface' : 'opacity-75 hover:opacity-100'
+                            }`}
+                            style={{ backgroundColor: color }}
+                          >
+                            {selected ? <Check size={12} className="text-[#050608]" strokeWidth={3} /> : null}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 </>
               )}
 
-              <div className="space-y-2">
-                <div className="flex justify-between items-center">
-                  <label className="text-[11px] font-medium uppercase tracking-widest text-[#c0c7d3]" htmlFor="password">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-medium text-on-surface-variant" htmlFor="password">
                     Password
                   </label>
                   {activeTab === 'signin' && (
@@ -580,92 +563,83 @@ export default function AuthView({ onAuthSuccess, initialResetToken, onClearRese
                         setError('');
                         setMessage('');
                       }}
-                      className="text-[11px] font-medium text-[#9fcaff] hover:underline bg-transparent border-none p-0 cursor-pointer"
+                      className="text-xs text-on-surface-muted hover:text-on-surface transition-colors cursor-pointer"
                     >
-                      Forgot?
+                      Forgot password?
                     </button>
                   )}
                 </div>
                 <div className="relative">
-                  <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[#8a919d] text-[20px]">
-                    lock
-                  </span>
                   <input
                     id="password"
                     type={showPassword ? 'text' : 'password'}
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full h-11 bg-[#0d0e0f] border border-[#404751] rounded-lg pl-10 pr-12 text-[13px] text-[#e3e2e3] placeholder:text-[#8a919d]/40 transition-all focus:border-[#9fcaff] focus:outline-none focus:ring-1 focus:ring-[#9fcaff]/50"
+                    placeholder="Enter password"
+                    className={`${inputClass} pr-11`}
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8a919d] hover:text-[#9fcaff] transition-colors flex items-center justify-center"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-muted hover:text-on-surface transition-colors cursor-pointer"
                   >
-                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
               </div>
 
               {activeTab === 'signup' && (
                 <>
-                  {/* Confirm Password Field */}
-                  <div className="space-y-2">
-                    <label className="text-[11px] font-medium uppercase tracking-widest text-[#c0c7d3]" htmlFor="signupConfirmPassword">
-                      Confirm Password
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-medium text-on-surface-variant" htmlFor="signupConfirmPassword">
+                      Confirm password
                     </label>
                     <div className="relative">
-                      <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[#8a919d] text-[20px]">
-                        lock_reset
-                      </span>
                       <input
                         id="signupConfirmPassword"
                         type={showConfirmPassword ? 'text' : 'password'}
                         required
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
-                        placeholder="••••••••"
-                        className="w-full h-11 bg-[#0d0e0f] border border-[#404751] rounded-lg pl-10 pr-12 text-[13px] text-[#e3e2e3] placeholder:text-[#8a919d]/40 transition-all focus:border-[#9fcaff] focus:outline-none focus:ring-1 focus:ring-[#9fcaff]/50"
+                        placeholder="Re-enter password"
+                        className={`${inputClass} pr-11`}
                       />
                       <button
                         type="button"
                         onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8a919d] hover:text-[#9fcaff] transition-colors flex items-center justify-center"
+                        aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-muted hover:text-on-surface transition-colors cursor-pointer"
                       >
-                        {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                        {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                       </button>
                     </div>
                   </div>
 
-                  {/* Live Password Complexity Checklist (NFR-16) */}
-                  <div className="p-3 bg-[#0d0e0f] border border-[#2b2b2b] rounded-lg space-y-1.5 text-[11px]">
-                    <div className="font-semibold text-[#8a919d] uppercase tracking-wider mb-1 flex items-center justify-between">
-                      <span>Password Requirements</span>
+                  <div className="p-3 rounded-lg bg-surface-panel border border-outline-subtle grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px]">
+                    <div className={`flex items-center gap-1.5 ${signupHasLength ? 'text-accent-green' : 'text-on-surface-muted'}`}>
+                      <Check size={12} className={signupHasLength ? 'opacity-100' : 'opacity-25'} />
+                      <span>8+ characters</span>
                     </div>
-                    <div className={`flex items-center gap-2 ${signupHasLength ? 'text-accent-green' : 'text-text-muted'}`}>
-                      {signupHasLength ? <Check size={13} /> : <span className="w-3.5 inline-block text-center">•</span>}
-                      <span>At least 8 characters</span>
+                    <div className={`flex items-center gap-1.5 ${signupHasUpper ? 'text-accent-green' : 'text-on-surface-muted'}`}>
+                      <Check size={12} className={signupHasUpper ? 'opacity-100' : 'opacity-25'} />
+                      <span>Uppercase letter</span>
                     </div>
-                    <div className={`flex items-center gap-2 ${signupHasUpper ? 'text-accent-green' : 'text-text-muted'}`}>
-                      {signupHasUpper ? <Check size={13} /> : <span className="w-3.5 inline-block text-center">•</span>}
-                      <span>One uppercase letter (A-Z)</span>
+                    <div className={`flex items-center gap-1.5 ${signupHasLower ? 'text-accent-green' : 'text-on-surface-muted'}`}>
+                      <Check size={12} className={signupHasLower ? 'opacity-100' : 'opacity-25'} />
+                      <span>Lowercase letter</span>
                     </div>
-                    <div className={`flex items-center gap-2 ${signupHasLower ? 'text-accent-green' : 'text-text-muted'}`}>
-                      {signupHasLower ? <Check size={13} /> : <span className="w-3.5 inline-block text-center">•</span>}
-                      <span>One lowercase letter (a-z)</span>
+                    <div className={`flex items-center gap-1.5 ${signupHasNumber ? 'text-accent-green' : 'text-on-surface-muted'}`}>
+                      <Check size={12} className={signupHasNumber ? 'opacity-100' : 'opacity-25'} />
+                      <span>Number</span>
                     </div>
-                    <div className={`flex items-center gap-2 ${signupHasNumber ? 'text-accent-green' : 'text-text-muted'}`}>
-                      {signupHasNumber ? <Check size={13} /> : <span className="w-3.5 inline-block text-center">•</span>}
-                      <span>One number (0-9)</span>
+                    <div className={`flex items-center gap-1.5 ${signupHasSpecial ? 'text-accent-green' : 'text-on-surface-muted'}`}>
+                      <Check size={12} className={signupHasSpecial ? 'opacity-100' : 'opacity-25'} />
+                      <span>Symbol</span>
                     </div>
-                    <div className={`flex items-center gap-2 ${signupHasSpecial ? 'text-accent-green' : 'text-text-muted'}`}>
-                      {signupHasSpecial ? <Check size={13} /> : <span className="w-3.5 inline-block text-center">•</span>}
-                      <span>One special character (!@#$%^&*)</span>
-                    </div>
-                    <div className={`flex items-center gap-2 ${signupPasswordsMatch ? 'text-accent-green' : 'text-text-muted'}`}>
-                      {signupPasswordsMatch ? <Check size={13} /> : <span className="w-3.5 inline-block text-center">•</span>}
+                    <div className={`flex items-center gap-1.5 ${signupPasswordsMatch ? 'text-accent-green' : 'text-on-surface-muted'}`}>
+                      <Check size={12} className={signupPasswordsMatch ? 'opacity-100' : 'opacity-25'} />
                       <span>Passwords match</span>
                     </div>
                   </div>
@@ -678,74 +652,63 @@ export default function AuthView({ onAuthSuccess, initialResetToken, onClearRese
                   loading ||
                   (activeTab === 'signup' && (!signupComplexityValid || !signupPasswordsMatch))
                 }
-                className="w-full h-12 bg-[#007acc] hover:bg-[#007acc]/90 text-white font-medium text-[14px] rounded-lg flex items-center justify-center group transition-all active:scale-[0.98] mt-2 shadow-lg shadow-[#007acc]/20 disabled:opacity-50"
+                className="btn-cta w-full h-11 rounded-lg text-[13px] font-semibold flex items-center justify-center cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed mt-2"
               >
-                <span>{loading ? 'Processing...' : activeTab === 'signin' ? 'Sign In' : 'Create Account'}</span>
-                {!loading && activeTab === 'signin' && (
-                  <span className="material-symbols-outlined ml-2 text-[20px] group-hover:translate-x-1 transition-transform">
-                    arrow_forward
-                  </span>
-                )}
+                {loading
+                  ? 'Please wait...'
+                  : activeTab === 'signin'
+                  ? 'Sign in'
+                  : 'Create account'}
               </button>
 
               <div className="relative py-2">
                 <div className="absolute inset-0 flex items-center">
-                  <div className="w-full border-t border-[#404751]/50"></div>
+                  <div className="w-full border-t border-outline-subtle" />
                 </div>
-                <div className="relative flex justify-center text-[11px] font-medium uppercase tracking-widest">
-                  <span className="bg-[#1b1c1c] px-4 text-[#8a919d]/60">Or continue with</span>
+                <div className="relative flex justify-center text-[11px]">
+                  <span className="bg-surface px-3 text-on-surface-muted">or</span>
                 </div>
               </div>
 
               <button
                 type="button"
                 onClick={handleGoogleSignIn}
-                className="w-full h-11 border border-[#404751] bg-transparent hover:bg-[#292a2b] transition-colors rounded-lg flex items-center justify-center space-x-3"
+                className="w-full h-11 border border-outline bg-surface-panel hover:bg-surface-hover transition-colors rounded-lg flex items-center justify-center gap-2.5 text-[13px] font-medium text-on-surface cursor-pointer"
               >
                 <img
                   src="https://www.gstatic.com/images/branding/product/1x/gsa_512dp.png"
-                  alt="Google Logo"
-                  className="w-5 h-5 object-contain"
+                  alt=""
+                  className="w-4 h-4 object-contain"
                 />
-                <span className="text-[14px] font-medium text-[#e3e2e3]">Continue with Google</span>
+                <span>Continue with Google</span>
               </button>
             </form>
           )}
 
-          {/* ─────────────────────────────────────────────────────────────
-              VIEW 2: FORGOT PASSWORD FORM (FR-09)
-             ───────────────────────────────────────────────────────────── */}
+          {/* Forgot Password Form */}
           {activeTab === 'forgot' && (
-            <form className="space-y-6" onSubmit={handleForgotSubmit}>
-              <div className="space-y-2">
-                <label className="text-[11px] font-medium uppercase tracking-widest text-[#c0c7d3]" htmlFor="forgotEmail">
-                  Account Email Address
+            <form className="space-y-4" onSubmit={handleForgotSubmit}>
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium text-on-surface-variant" htmlFor="forgotEmail">
+                  Email address
                 </label>
-                <div className="relative">
-                  <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[#8a919d] text-[20px]">
-                    mail
-                  </span>
-                  <input
-                    id="forgotEmail"
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="dev@collabide.io"
-                    className="w-full h-11 bg-[#0d0e0f] border border-[#404751] rounded-lg pl-10 pr-4 text-[13px] text-[#e3e2e3] placeholder:text-[#8a919d]/40 transition-all focus:border-[#9fcaff] focus:outline-none focus:ring-1 focus:ring-[#9fcaff]/50"
-                  />
-                </div>
-                <p className="text-[11px] text-[#8a919d] leading-relaxed">
-                  A cryptographically signed, single-use reset link will be sent to this email (or printed to the local backend terminal).
-                </p>
+                <input
+                  id="forgotEmail"
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@team.dev"
+                  className={inputClass}
+                />
               </div>
 
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full h-12 bg-[#007acc] hover:bg-[#007acc]/90 text-white font-medium text-[14px] rounded-lg flex items-center justify-center transition-all active:scale-[0.98] shadow-lg shadow-[#007acc]/20 disabled:opacity-50"
+                className="btn-cta w-full h-11 rounded-lg text-[13px] font-semibold flex items-center justify-center cursor-pointer disabled:opacity-45"
               >
-                <span>{loading ? 'Sending link...' : 'Send Password Reset Link'}</span>
+                {loading ? 'Sending link...' : 'Send reset link'}
               </button>
 
               <button
@@ -755,32 +718,30 @@ export default function AuthView({ onAuthSuccess, initialResetToken, onClearRese
                   setError('');
                   setMessage('');
                 }}
-                className="w-full h-11 border border-[#404751] bg-transparent hover:bg-[#292a2b] transition-colors rounded-lg flex items-center justify-center text-[13px] text-[#c0c7d3] hover:text-white"
+                className="w-full h-10 border border-outline bg-transparent hover:bg-surface-hover transition-colors rounded-lg text-xs text-on-surface-variant hover:text-on-surface cursor-pointer"
               >
-                Cancel and return to Sign In
+                Cancel
               </button>
             </form>
           )}
 
-          {/* ─────────────────────────────────────────────────────────────
-              VIEW 3: SET NEW PASSWORD FORM (FR-09)
-             ───────────────────────────────────────────────────────────── */}
+          {/* Set New Password Form */}
           {activeTab === 'reset' && (
             <div>
               {tokenValidating ? (
-                <div className="py-12 flex flex-col items-center justify-center space-y-3">
-                  <div className="w-8 h-8 border-2 border-[#007acc] border-t-transparent rounded-full animate-spin" />
-                  <p className="text-sm text-[#8a919d]">Verifying reset token...</p>
+                <div className="py-12 flex flex-col items-center justify-center gap-3">
+                  <div className="w-6 h-6 border-2 border-accent-nebula border-t-transparent rounded-full animate-spin" />
+                  <p className="text-xs text-on-surface-muted">Verifying reset link...</p>
                 </div>
               ) : resetSuccess ? (
-                <div className="space-y-6 text-center py-4">
-                  <div className="w-16 h-16 mx-auto rounded-full bg-emerald-950/40 border border-[#1e8e3e] flex items-center justify-center text-[#1e8e3e]">
-                    <Check size={32} />
+                <div className="space-y-5 py-4 text-center">
+                  <div className="w-12 h-12 mx-auto rounded-full bg-emerald-500/10 border border-accent-green/40 flex items-center justify-center text-accent-green">
+                    <Check size={24} />
                   </div>
                   <div>
-                    <h3 className="text-lg font-semibold text-white">Password Updated</h3>
-                    <p className="text-xs text-[#c0c7d3] mt-1 leading-relaxed">
-                      Your password has been changed. All active sessions have been revoked per FR-09 security requirements.
+                    <h3 className="text-base font-medium text-on-surface">Password updated</h3>
+                    <p className="text-xs text-on-surface-muted mt-1 leading-relaxed">
+                      You can now sign in with your new password.
                     </p>
                   </div>
                   <button
@@ -791,13 +752,13 @@ export default function AuthView({ onAuthSuccess, initialResetToken, onClearRese
                       setMessage('');
                       setResetSuccess(false);
                     }}
-                    className="w-full h-11 bg-[#007acc] hover:bg-[#007acc]/90 text-white rounded-lg text-sm font-medium transition-colors"
+                    className="btn-cta w-full h-11 rounded-lg text-[13px] font-semibold cursor-pointer"
                   >
-                    Sign in with new password
+                    Sign in
                   </button>
                 </div>
               ) : !tokenValid && error ? (
-                <div className="space-y-4 pt-2">
+                <div className="space-y-3 pt-2">
                   <button
                     type="button"
                     onClick={() => {
@@ -805,9 +766,9 @@ export default function AuthView({ onAuthSuccess, initialResetToken, onClearRese
                       setError('');
                       setMessage('');
                     }}
-                    className="w-full h-11 bg-[#007acc] hover:bg-[#007acc]/90 text-white rounded-lg text-sm font-medium transition-colors"
+                    className="btn-cta w-full h-11 rounded-lg text-[13px] font-semibold cursor-pointer"
                   >
-                    Request a new password reset link
+                    Request new reset link
                   </button>
                   <button
                     type="button"
@@ -816,134 +777,102 @@ export default function AuthView({ onAuthSuccess, initialResetToken, onClearRese
                       setError('');
                       setMessage('');
                     }}
-                    className="w-full h-10 border border-[#404751] hover:bg-[#252626] rounded-lg text-xs text-[#c0c7d3] transition-colors"
+                    className="w-full h-10 border border-outline hover:bg-surface-hover rounded-lg text-xs text-on-surface-variant cursor-pointer"
                   >
-                    Back to Sign In
+                    Back to sign in
                   </button>
                 </div>
               ) : (
-                <form className="space-y-5" onSubmit={handleResetSubmit}>
-                  {/* New Password */}
+                <form className="space-y-4" onSubmit={handleResetSubmit}>
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-medium uppercase tracking-widest text-[#c0c7d3]" htmlFor="newPassword">
-                      New Password
+                    <label className="block text-xs font-medium text-on-surface-variant" htmlFor="newPassword">
+                      New password
                     </label>
                     <div className="relative">
-                      <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[#8a919d] text-[20px]">
-                        lock
-                      </span>
                       <input
                         id="newPassword"
                         type={showNewPassword ? 'text' : 'password'}
                         required
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
-                        placeholder="••••••••"
-                        className="w-full h-11 bg-[#0d0e0f] border border-[#404751] rounded-lg pl-10 pr-12 text-[13px] text-[#e3e2e3] placeholder:text-[#8a919d]/40 transition-all focus:border-[#9fcaff] focus:outline-none focus:ring-1 focus:ring-[#9fcaff]/50"
+                        placeholder="Enter new password"
+                        className={`${inputClass} pr-11`}
                       />
                       <button
                         type="button"
                         onClick={() => setShowNewPassword(!showNewPassword)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8a919d] hover:text-[#9fcaff] transition-colors flex items-center justify-center"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-muted hover:text-on-surface cursor-pointer"
                       >
-                        {showNewPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                        {showNewPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                       </button>
                     </div>
                   </div>
 
-                  {/* Confirm Password */}
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-medium uppercase tracking-widest text-[#c0c7d3]" htmlFor="confirmPassword">
-                      Confirm New Password
+                    <label className="block text-xs font-medium text-on-surface-variant" htmlFor="confirmPassword">
+                      Confirm new password
                     </label>
                     <div className="relative">
-                      <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[#8a919d] text-[20px]">
-                        lock_reset
-                      </span>
                       <input
                         id="confirmPassword"
                         type={showConfirmPassword ? 'text' : 'password'}
                         required
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
-                        placeholder="••••••••"
-                        className="w-full h-11 bg-[#0d0e0f] border border-[#404751] rounded-lg pl-10 pr-12 text-[13px] text-[#e3e2e3] placeholder:text-[#8a919d]/40 transition-all focus:border-[#9fcaff] focus:outline-none focus:ring-1 focus:ring-[#9fcaff]/50"
+                        placeholder="Re-enter new password"
+                        className={`${inputClass} pr-11`}
                       />
                       <button
                         type="button"
                         onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8a919d] hover:text-[#9fcaff] transition-colors flex items-center justify-center"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-muted hover:text-on-surface cursor-pointer"
                       >
-                        {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                        {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                       </button>
                     </div>
                   </div>
 
-                  {/* Live Password Complexity Checklist (FR-01 / FR-09 / NFR-16) */}
-                  <div className="p-3 bg-[#0d0e0f] border border-[#2b2b2b] rounded-lg space-y-1.5 text-[11px]">
-                    <div className="font-semibold text-[#8a919d] uppercase tracking-wider mb-1 flex items-center justify-between">
-                      <span>Password Requirements</span>
+                  <div className="p-3 rounded-lg bg-surface-panel border border-outline-subtle grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px]">
+                    <div className={`flex items-center gap-1.5 ${hasLength ? 'text-accent-green' : 'text-on-surface-muted'}`}>
+                      <Check size={12} className={hasLength ? 'opacity-100' : 'opacity-25'} />
+                      <span>8+ characters</span>
                     </div>
-                    <div className={`flex items-center gap-2 ${hasLength ? 'text-accent-green' : 'text-text-muted'}`}>
-                      {hasLength ? <Check size={13} /> : <span className="w-3.5 inline-block text-center">•</span>}
-                      <span>At least 8 characters</span>
+                    <div className={`flex items-center gap-1.5 ${hasUpper ? 'text-accent-green' : 'text-on-surface-muted'}`}>
+                      <Check size={12} className={hasUpper ? 'opacity-100' : 'opacity-25'} />
+                      <span>Uppercase letter</span>
                     </div>
-                    <div className={`flex items-center gap-2 ${hasUpper ? 'text-accent-green' : 'text-text-muted'}`}>
-                      {hasUpper ? <Check size={13} /> : <span className="w-3.5 inline-block text-center">•</span>}
-                      <span>One uppercase letter (A-Z)</span>
+                    <div className={`flex items-center gap-1.5 ${hasLower ? 'text-accent-green' : 'text-on-surface-muted'}`}>
+                      <Check size={12} className={hasLower ? 'opacity-100' : 'opacity-25'} />
+                      <span>Lowercase letter</span>
                     </div>
-                    <div className={`flex items-center gap-2 ${hasLower ? 'text-accent-green' : 'text-text-muted'}`}>
-                      {hasLower ? <Check size={13} /> : <span className="w-3.5 inline-block text-center">•</span>}
-                      <span>One lowercase letter (a-z)</span>
+                    <div className={`flex items-center gap-1.5 ${hasNumber ? 'text-accent-green' : 'text-on-surface-muted'}`}>
+                      <Check size={12} className={hasNumber ? 'opacity-100' : 'opacity-25'} />
+                      <span>Number</span>
                     </div>
-                    <div className={`flex items-center gap-2 ${hasNumber ? 'text-accent-green' : 'text-text-muted'}`}>
-                      {hasNumber ? <Check size={13} /> : <span className="w-3.5 inline-block text-center">•</span>}
-                      <span>One number (0-9)</span>
+                    <div className={`flex items-center gap-1.5 ${hasSpecial ? 'text-accent-green' : 'text-on-surface-muted'}`}>
+                      <Check size={12} className={hasSpecial ? 'opacity-100' : 'opacity-25'} />
+                      <span>Symbol</span>
                     </div>
-                    <div className={`flex items-center gap-2 ${hasSpecial ? 'text-accent-green' : 'text-text-muted'}`}>
-                      {hasSpecial ? <Check size={13} /> : <span className="w-3.5 inline-block text-center">•</span>}
-                      <span>One special character (!@#$%^&*)</span>
-                    </div>
-                    <div className={`flex items-center gap-2 ${passwordsMatch ? 'text-accent-green' : 'text-text-muted'}`}>
-                      {passwordsMatch ? <Check size={13} /> : <span className="w-3.5 inline-block text-center">•</span>}
+                    <div className={`flex items-center gap-1.5 ${passwordsMatch ? 'text-accent-green' : 'text-on-surface-muted'}`}>
+                      <Check size={12} className={passwordsMatch ? 'opacity-100' : 'opacity-25'} />
                       <span>Passwords match</span>
                     </div>
                   </div>
 
                   <button
                     type="submit"
-                    disabled={
-                      loading ||
-                      !hasLength ||
-                      !hasUpper ||
-                      !hasLower ||
-                      !hasNumber ||
-                      !hasSpecial ||
-                      !passwordsMatch ||
-                      resetBreachCheck.isPwned ||
-                      resetBreachCheck.checking
-                    }
-                    className="w-full h-12 bg-[#007acc] hover:bg-[#007acc]/90 text-white font-medium text-[14px] rounded-lg flex items-center justify-center transition-all active:scale-[0.98] shadow-lg shadow-[#007acc]/20 disabled:opacity-50"
+                    disabled={loading || !resetComplexityValid}
+                    className="btn-cta w-full h-11 rounded-lg text-[13px] font-semibold flex items-center justify-center cursor-pointer disabled:opacity-45"
                   >
-                    <span>{loading ? 'Updating Password...' : 'Reset Password & Invalidate Sessions'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveTab('signin');
-                      setError('');
-                      setMessage('');
-                      onClearResetToken?.();
-                    }}
-                    className="w-full h-10 border border-[#404751] hover:bg-[#252626] rounded-lg text-xs text-[#c0c7d3] transition-colors"
-                  >
-                    Cancel
+                    {loading ? 'Updating password...' : 'Update password'}
                   </button>
                 </form>
               )}
             </div>
           )}
+        </div>
+
+        <div className="h-4" />
         </div>
       </section>
     </div>

@@ -1,0 +1,67 @@
+{
+  "generatedAt": "2026-11-23T17:21:12.927Z",
+  "totals": {
+    "epics": 10,
+    "stories": 128,
+    "phase1Stories": 112,
+    "phase2Stories": 16,
+    "subtasks": 27,
+    "totalCsvRows": 165
+  },
+  "statusDistribution": {
+    "Backlog": 9,
+    "Ready": 4,
+    "In Progress": 2,
+    "Review/Staging": 3,
+    "Done": 110
+  },
+  "teamWorkload": {
+    "overall": {
+      "Omer Siddiqui": 43,
+      "Hamza Tanveer": 43,
+      "Maaz Ahmed": 42
+    },
+    "phase1": {
+      "Omer Siddiqui": 38,
+      "Hamza Tanveer": 37,
+      "Maaz Ahmed": 37
+    },
+    "phase2": {
+      "Omer Siddiqui": 5,
+      "Hamza Tanveer": 6,
+      "Maaz Ahmed": 5
+    }
+  },
+  "phase1FlowMetrics": {
+    "dateRange": "2026-09-14 to 2026-10-12",
+    "completedStories": 110,
+    "avgCycleTimeDays": 1.91,
+    "avgLeadTimeDays": 3.38,
+    "weeklyThroughput": [
+      {
+        "week": "Week 1 (14 Sep – 20 Sep 2026)",
+        "throughput": 25,
+        "avgCycleDays": 1.56,
+        "avgLeadDays": 2.64
+      },
+      {
+        "week": "Week 2 (21 Sep – 27 Sep 2026)",
+        "throughput": 27,
+        "avgCycleDays": 1.99,
+        "avgLeadDays": 3.6
+      },
+      {
+        "week": "Week 3 (28 Sep – 04 Oct 2026)",
+        "throughput": 27,
+        "avgCycleDays": 2.02,
+        "avgLeadDays": 3.58
+      },
+      {
+        "week": "Week 4 (05 Oct – 12 Oct 2026)",
+        "throughput": 31,
+        "avgCycleDays": 2.01,
+        "avgLeadDays": 3.61
+      }
+    ]
+  }
+}

@@ -1,0 +1,2200 @@
+Issue ID,Parent,Issue Type,Summary,Description,Epic Name,Epic Link,Priority,Status,Assignee,Labels,Labels,Labels,Date Created,Date Resolved,Start Date,Due Date
+1,,Epic,Phase 1: Auth & Identity Security,"SRS v1.2 Authentication, RS256 Access/Refresh Token Rotation, Brute-Force Lockout, Active Session Management, User Profile, and Single-Use Password Reset (FR-01 to FR-09, NFR-11 to NFR-16).",Phase 1: Auth & Identity Security,,Highest,In Progress,,phase-1,scrumban-epic,active-roadmap,2026-09-13 10:00,,2026-09-14,2026-10-12
+2,,Epic,"Phase 1: Rooms, Roles & Workspace Files","SRS v1.2 Room creation, UUID invite links, dynamic Owner/Leader/Editor/Viewer RBAC controls, real-time room chat, and workspace file tree operations (FR-10 to FR-15, FR-34 to FR-36, FR-39 to FR-44, FR-54 to FR-57).","Phase 1: Rooms, Roles & Workspace Files",,High,Done,,phase-1,scrumban-epic,delivered,2026-09-13 10:05,2026-09-27 18:00,2026-09-14,2026-09-27
+3,,Epic,Phase 1: Real-Time CRDT Editing,"SRS v1.2 Yjs CRDT conflict-free multi-user editing, live cursor awareness, Monaco Editor integration, language/theme/font settings, and workspace snapshots (FR-16 to FR-26, FR-37 to FR-38).",Phase 1: Real-Time CRDT Editing,,Highest,In Progress,,phase-1,scrumban-epic,active-roadmap,2026-09-13 10:10,,2026-09-21,2026-10-12
+4,,Epic,Phase 1: Sandboxed Code Execution,"SRS v1.2 Multi-language code execution via Judge0 sandbox, shared output broadcast, stdin support, 10s timeouts, and live HTML/CSS iframe preview (FR-27 to FR-33).",Phase 1: Sandboxed Code Execution,,High,Done,,phase-1,scrumban-epic,delivered,2026-09-13 10:15,2026-10-04 17:30,2026-09-28,2026-10-04
+5,,Epic,Phase 1: WebRTC Voice Communication,"SRS v1.2 Peer-to-peer DTLS-SRTP WebRTC voice channels, Socket.IO signalling, STUN/TURN HMAC credentials, speaking indicators, and Room Leader hard-mute controls (FR-45 to FR-53, NFR-29 to NFR-31).",Phase 1: WebRTC Voice Communication,,High,Done,,phase-1,scrumban-epic,delivered,2026-09-13 10:20,2026-10-04 18:00,2026-09-28,2026-10-04
+6,,Epic,"Phase 1: Infrastructure, Scaling & Security","SRS v1.2 Non-Functional hardening: sync latency, resilience, server-side WS role guard, AES-256-GCM encryption, Helmet CSP, PM2 clustering, Nginx proxy, rate limiting, Redis Pub/Sub readiness, and cross-browser compatibility (NFR-01 to NFR-10, NFR-17 to NFR-28, NFR-32 to NFR-55).","Phase 1: Infrastructure, Scaling & Security",,Highest,Done,,phase-1,scrumban-epic,delivered,2026-09-13 10:25,2026-10-12 18:00,2026-09-21,2026-10-12
+7,,Epic,Phase 2: Distributed Scale (100k Architecture),"SRS v2.0 Control/Data Plane split with 60s RS256 tickets, Envoy consistent ring-hashing, Off-Hot-Path Redis sharding, Dual-Profile Deployment (Hetzner Compose vs AWS EKS), and AWS NLB L4 ingress (SDR-01 to SDR-04).",Phase 2: Distributed Scale (100k Architecture),,Highest,In Progress,,phase-2,scrumban-epic,active-roadmap,2026-10-13 09:00,,2026-10-13,2026-12-15
+8,,Epic,Phase 2: Cloud IDE & Container Sandbox,"SRS v2.0 BullMQ asynchronous cgroups execution runners, GitHub OAuth 2.0 repository cloning, and persistent interactive xterm.js + node-pty container shell (SDR-05, FR-58, FR-59).",Phase 2: Cloud IDE & Container Sandbox,,Highest,Ready,,phase-2,scrumban-epic,active-roadmap,2026-10-13 09:05,,2026-11-15,2026-12-30
+9,,Epic,Phase 2: Code Intelligence & Visual Git,"SRS v2.0 Decoupled Language Server Protocol (TypeScript/Pyright) code intelligence, Monaco visual Git diff & commit UI, and live container port forwarding preview proxy (FR-60 to FR-62).",Phase 2: Code Intelligence & Visual Git,,High,Backlog,,phase-2,scrumban-epic,active-roadmap,2026-10-13 09:10,,2026-12-01,2027-01-20
+10,,Epic,Phase 2: C100K Kernel Tuning & Observability,"SRS v2.0 Virtualized 50k monorepo file tree, native binary Yjs backpressure, two-tier debounced snapshot flusher, Linux C100K kernel tuning, reconnect storm jitter resiliency, and 100k k6/Prometheus/Grafana observability (NFR-56, NFR-58 to NFR-62).",Phase 2: C100K Kernel Tuning & Observability,,Highest,Backlog,,phase-2,scrumban-epic,active-roadmap,2026-10-13 09:15,,2026-12-15,2027-02-10
+11,1,Story,FR-01: User Registration,"Phase 1 (SRS v1.2) | Requirement ID: FR-01
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+The system must allow a new user to register with a unique email address, a display name, and a password of at least 8 characters containing at least one uppercase letter, one lowercase letter, one digit, and one special character. The password must be hashed with bcrypt (cost factor ≥ 12) before storage. A verification email must be sent to confirm the email address before the account is activated.
+
+Priority: High | Target: Semester 1
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: Auth & Identity Security,High,Done,Maaz Ahmed,phase-1,class-standard,req-FR,2026-09-14 08:00,2026-09-14 10:00,2026-09-14,2026-09-14
+12,1,Story,FR-02: User Login with Access and Refresh Tokens,"Phase 1 (SRS v1.2) | Requirement ID: FR-02
+Attribution: Verified via Git commit (2026-09-21)
+
+Specification & Acceptance Criteria:
+On successful login with verified credentials, the system must issue two tokens: a short-lived JWT access token (expiry: 15 minutes) and a long-lived refresh token (expiry: 7 days) stored as an HTTP-only, Secure, SameSite=Strict cookie. The access token must be stored only in memory on the client (never in localStorage or sessionStorage). The refresh token must be stored in the database and tied to the user's device/session.
+
+Priority: High | Target: Semester 1
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: Auth & Identity Security,High,Done,Omer Siddiqui,phase-1,class-standard,req-FR,2026-09-14 08:15,2026-09-14 11:17,2026-09-14,2026-09-14
+13,1,Story,FR-03: Silent Token Refresh,"Phase 1 (SRS v1.2) | Requirement ID: FR-03
+Attribution: Verified via Git commit (2026-09-21)
+
+Specification & Acceptance Criteria:
+Before the access token expires, the client must silently call a `/auth/refresh` endpoint using the HTTP-only refresh token cookie to obtain a new access token. If the refresh token is expired or revoked, the user must be redirected to the login page. This must happen without any visible interruption to the user's session.
+
+Priority: High | Target: Semester 1
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: Auth & Identity Security,High,Done,Omer Siddiqui,phase-1,class-standard,req-FR,2026-09-14 08:30,2026-09-15 12:34,2026-09-14,2026-09-15
+14,1,Story,FR-04: Refresh Token Rotation,"Phase 1 (SRS v1.2) | Requirement ID: FR-04
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+Every time the `/auth/refresh` endpoint is called successfully, the server must invalidate the current refresh token and issue a new one (rotation). If a refresh token that has already been rotated is presented (replay attack), the server must immediately invalidate the entire refresh token family for that user and force a full re-login.
+
+Priority: High | Target: Semester 1
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: Auth & Identity Security,High,Done,Maaz Ahmed,phase-1,class-standard,req-FR,2026-09-14 08:45,2026-09-15 13:51,2026-09-14,2026-09-15
+15,1,Story,FR-05: Brute Force and Rate Limit Protection,"Phase 1 (SRS v1.2) | Requirement ID: FR-05
+Attribution: Verified via Git commit (2026-09-21)
+
+Specification & Acceptance Criteria:
+Login attempts must be rate-limited per IP address and per email address. After 5 consecutive failed login attempts for a given email within 10 minutes, the account must be temporarily locked for 15 minutes. The user must be notified by email. After 20 failed attempts across any accounts from a single IP within 10 minutes, that IP must be blocked for 1 hour.
+
+Priority: High | Target: Semester 1
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: Auth & Identity Security,High,Done,Omer Siddiqui,phase-1,class-standard,req-FR,2026-09-14 09:00,2026-09-15 14:08,2026-09-14,2026-09-15
+16,1,Story,FR-06: Logout and Session Revocation,"Phase 1 (SRS v1.2) | Requirement ID: FR-06
+Attribution: Verified via Git commit (2026-09-21)
+
+Specification & Acceptance Criteria:
+On logout, the server must immediately invalidate the user's current refresh token in the database. The client must discard the in-memory access token. The server must also clear the HTTP-only cookie. Logging out on one device must not affect sessions on other devices unless the user selects ""Log out of all devices.""
+
+Priority: High | Target: Semester 1
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: Auth & Identity Security,High,Done,Omer Siddiqui,phase-1,class-standard,req-FR,2026-09-14 09:15,2026-09-15 15:25,2026-09-14,2026-09-15
+17,1,Story,FR-07: Active Session Management,"Phase 1 (SRS v1.2) | Requirement ID: FR-07
+Attribution: Verified via Git branch feat/FR-07-active-sessions
+
+Specification & Acceptance Criteria:
+Users must be able to view all active sessions (device name, IP address, last active time, approximate location). They must be able to revoke any individual session or all sessions except the current one. Each session must correspond to one refresh token entry in the database.
+
+Priority: Medium | Target: Semester 2
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: Auth & Identity Security,Medium,Done,Omer Siddiqui,phase-1,class-standard,req-FR,2026-09-14 08:00,2026-09-16 16:42,2026-09-15,2026-09-16
+18,1,Story,FR-08: User Profile,"Phase 1 (SRS v1.2) | Requirement ID: FR-08
+Attribution: Verified via Git branch feat/FR-08-user-profile (PR #1)
+
+Specification & Acceptance Criteria:
+Each user must have a profile containing their display name, avatar color, email address, and a list of rooms they own or have joined. Users must be able to update their display name and avatar color. Email changes must require re-verification.
+
+Priority: Medium | Target: Semester 2
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: Auth & Identity Security,Medium,Done,Maaz Ahmed,phase-1,class-standard,req-FR,2026-09-14 08:15,2026-09-16 17:59,2026-09-15,2026-09-16
+19,1,Story,FR-09: Password Reset,"Phase 1 (SRS v1.2) | Requirement ID: FR-09
+Attribution: Verified via Git branch feat/FR-09-password-reset-suite
+
+Specification & Acceptance Criteria:
+Users must be able to request a password reset via email. The system must send a time-limited (30 minutes), single-use signed reset link. After a successful reset, all existing refresh tokens for that user must be invalidated.
+
+Priority: High | Target: Semester 1
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-expedite
+
+Definition of Done (DoD):
+[ ] Implementation complete on isolated feature branch (feat/FR-09-password-reset-suite)
+[ ] Linked NFR & automated verification tests passing
+[ ] Peer code review approved & merged cleanly to main",,Phase 1: Auth & Identity Security,High,Review/Staging,Hamza Tanveer,phase-1,class-expedite,req-FR,2026-10-14 09:30,,2026-11-01,2026-11-26
+20,19,Sub-task,FR-09 [Sub-task 1]: Implement 30-min RS256 single-use reset token & SHA-256 DB hash,"Decomposed Scrumban execution task for FR-09: Password Reset.
+Parent Requirement: FR-09
+Branch: feat/FR-09-password-reset-suite",,,High,Done,Hamza Tanveer,phase-1,class-expedite,subtask,2026-10-14 09:30,2026-11-01 17:15,2026-11-01,2026-11-26
+21,19,Sub-task,FR-09 [Sub-task 2]: Add 100% RefreshToken family wipe upon successful password reset,"Decomposed Scrumban execution task for FR-09: Password Reset.
+Parent Requirement: FR-09
+Branch: feat/FR-09-password-reset-suite",,,High,Done,Hamza Tanveer,phase-1,class-expedite,subtask,2026-10-14 09:30,2026-11-01 17:25,2026-11-01,2026-11-26
+22,19,Sub-task,FR-09 [Sub-task 3]: Peer security audit & staging verification of email reset flow,"Decomposed Scrumban execution task for FR-09: Password Reset.
+Parent Requirement: FR-09
+Branch: feat/FR-09-password-reset-suite",,,High,Review/Staging,Maaz Ahmed,phase-1,class-expedite,subtask,2026-10-14 09:30,,2026-11-01,2026-11-26
+23,2,Story,FR-10: Create Room,"Phase 1 (SRS v1.2) | Requirement ID: FR-10
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+An authenticated user must be able to create a new coding room by providing a room name. The system must generate a unique, non-guessable room ID (UUID v4) and a shareable invite link. The creator is automatically assigned the Owner role.
+
+Priority: High | Target: Semester 1
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Rooms, Roles & Workspace Files",High,Done,Maaz Ahmed,phase-1,class-standard,req-FR,2026-09-14 08:30,2026-09-16 18:16,2026-09-15,2026-09-16
+24,2,Story,FR-11: Join Room via Invite Link,"Phase 1 (SRS v1.2) | Requirement ID: FR-11
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+A user must be able to join a room via its invite link. They must be authenticated before entry is permitted — guest access without login is not allowed. On joining, they are assigned the Viewer role by default unless pre-approved by the Owner or Room Leader.
+
+Priority: High | Target: Semester 1
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Rooms, Roles & Workspace Files",High,Done,Maaz Ahmed,phase-1,class-standard,req-FR,2026-09-14 08:45,2026-09-16 10:33,2026-09-15,2026-09-16
+25,2,Story,FR-12: Role Hierarchy,"Phase 1 (SRS v1.2) | Requirement ID: FR-12
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+Each room must enforce the following role hierarchy from highest to lowest authority:
+| Role | Description |
+|---|---|
+| Owner | Created the room. Full control. Can assign/remove Room Leader. Cannot be removed. |
+| Room Leader | Designated by Owner. Controls live editor access for all participants. Can grant/revoke Editor access. Can mute participants in voice. |
+| Editor | Has active write access to the editor and can participate in voice/chat. |
+| Viewer | Read-only access to the editor. Can participate in chat and voice (listen only unless granted speak access). |
+
+Priority: High | Target: Semester 1
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Rooms, Roles & Workspace Files",High,Done,Maaz Ahmed,phase-1,class-standard,req-FR,2026-09-14 11:50,2026-09-17 11:50,2026-09-15,2026-09-17
+26,2,Story,FR-13: Room Persistence,"Phase 1 (SRS v1.2) | Requirement ID: FR-13
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+Room content (files, code, chat history, participant roles) must be persisted in MongoDB so users can leave and return to find their work and role assignments intact.
+
+Priority: High | Target: Semester 1
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Rooms, Roles & Workspace Files",High,Done,Maaz Ahmed,phase-1,class-standard,req-FR,2026-09-14 09:15,2026-09-17 12:07,2026-09-15,2026-09-17
+27,2,Story,FR-14: Room Listing Dashboard,"Phase 1 (SRS v1.2) | Requirement ID: FR-14
+Attribution: Verified via Git branch feat/FR-14-room-listing-dashboard
+
+Specification & Acceptance Criteria:
+Users must be able to view a dashboard listing all rooms they own or have joined, showing room name, their role, last active time, and current online participant count.
+
+Priority: Medium | Target: Semester 2
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Rooms, Roles & Workspace Files",Medium,Done,Hamza Tanveer,phase-1,class-standard,req-FR,2026-09-14 13:24,2026-09-17 13:24,2026-09-15,2026-09-17
+28,2,Story,FR-15: Close / Archive Room,"Phase 1 (SRS v1.2) | Requirement ID: FR-15
+Attribution: Verified via Git commit (2026-09-21)
+
+Specification & Acceptance Criteria:
+The room Owner must be able to close a room (making it read-only and disconnecting all participants) or permanently delete it along with all associated files, chat history, and snapshots.
+
+Priority: Low | Target: Semester 2
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Rooms, Roles & Workspace Files",Low,Done,Omer Siddiqui,phase-1,class-standard,req-FR,2026-09-14 08:15,2026-09-17 14:41,2026-09-15,2026-09-17
+29,2,Story,FR-39: Assign Room Leader,"Phase 1 (SRS v1.2) | Requirement ID: FR-39
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+The room Owner must be able to designate any Editor or Viewer as the Room Leader at any time, including during an active session. There can be only one Room Leader per room at any time. The Owner can also revoke the Room Leader designation and reassign it.
+
+Priority: High | Target: Semester 1
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Rooms, Roles & Workspace Files",High,Done,Maaz Ahmed,phase-1,class-standard,req-FR,2026-09-15 09:58,2026-09-18 15:58,2026-09-16,2026-09-18
+30,2,Story,FR-40: Grant Editor Access to Individual User,"Phase 1 (SRS v1.2) | Requirement ID: FR-40
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+The Room Leader (and Owner) must be able to promote any Viewer to Editor role in real time by selecting them from the participants list and clicking ""Grant Access."" The change must take effect immediately — the promoted user's WebSocket connection must be updated to allow document writes without requiring a reconnect.
+
+Priority: High | Target: Semester 1
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Rooms, Roles & Workspace Files",High,Done,Maaz Ahmed,phase-1,class-standard,req-FR,2026-09-15 00:15,2026-09-18 16:15,2026-09-17,2026-09-18
+31,2,Story,FR-41: Revoke Editor Access from Individual User,"Phase 1 (SRS v1.2) | Requirement ID: FR-41
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+The Room Leader (and Owner) must be able to demote any Editor back to Viewer role in real time. The demotion must take effect immediately on the server — any subsequent document update messages from that connection must be dropped. The demoted user must receive a notification that their edit access has been removed.
+
+Priority: High | Target: Semester 1
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Rooms, Roles & Workspace Files",High,Done,Maaz Ahmed,phase-1,class-standard,req-FR,2026-09-14 11:32,2026-09-18 17:32,2026-09-15,2026-09-18
+32,2,Story,FR-42: Grant Editor Access to All,"Phase 1 (SRS v1.2) | Requirement ID: FR-42
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+The Room Leader must be able to click a single ""Grant Access to All"" control that promotes all current Viewers in the room to Editor role simultaneously. This must be processed as an atomic operation on the server — all role updates must be applied before any new messages are relayed.
+
+Priority: High | Target: Semester 1
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Rooms, Roles & Workspace Files",High,Done,Maaz Ahmed,phase-1,class-standard,req-FR,2026-09-16 02:49,2026-09-19 18:49,2026-09-17,2026-09-19
+33,2,Story,FR-43: Revoke Editor Access from All,"Phase 1 (SRS v1.2) | Requirement ID: FR-43
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+The Room Leader must be able to click a single ""Remove Access from All"" control that demotes all current Editors (except the Owner and Room Leader themselves) back to Viewer role simultaneously.
+
+Priority: High | Target: Semester 1
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Rooms, Roles & Workspace Files",High,Done,Hamza Tanveer,phase-1,class-standard,req-FR,2026-09-16 14:06,2026-09-19 10:06,2026-09-17,2026-09-19
+34,2,Story,FR-44: Access Change Broadcast,"Phase 1 (SRS v1.2) | Requirement ID: FR-44
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+Whenever any role change occurs in a room (grant, revoke, single or bulk), the server must broadcast a system event to all connected clients so their UI reflects the updated participant roles in real time without requiring a page refresh.
+
+Priority: High | Target: Semester 1
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Rooms, Roles & Workspace Files",High,Done,Maaz Ahmed,phase-1,class-standard,req-FR,2026-09-15 11:23,2026-09-19 11:23,2026-09-17,2026-09-19
+35,3,Story,FR-16: Simultaneous Multi-User Editing,"Phase 1 (SRS v1.2) | Requirement ID: FR-16
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+Multiple users with Editor role must be able to type in the same file simultaneously. All edits must be synchronized across all connected clients using Yjs CRDT without conflicts.
+
+Priority: High | Target: Semester 1
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: Real-Time CRDT Editing,High,Done,Hamza Tanveer,phase-1,class-standard,req-FR,2026-09-17 12:22,2026-09-21 18:22,2026-09-19,2026-09-21
+36,3,Story,FR-17: Conflict-Free Merge,"Phase 1 (SRS v1.2) | Requirement ID: FR-17
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+When two Editors modify the same document position simultaneously, Yjs must merge both changes automatically without data loss. The CRDT model must guarantee eventual consistency across all clients regardless of network order.
+
+Priority: High | Target: Semester 1
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: Real-Time CRDT Editing,High,Done,Maaz Ahmed,phase-1,class-standard,req-FR,2026-09-17 18:39,2026-09-21 10:39,2026-09-19,2026-09-21
+37,3,Story,FR-18: Live Cursor Presence,"Phase 1 (SRS v1.2) | Requirement ID: FR-18
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+Each connected Editor's cursor position must be broadcast to all other users in the same file using the Yjs awareness protocol. Cursors must render as colored carets labeled with the user's display name and role badge.
+
+Priority: High | Target: Semester 1
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: Real-Time CRDT Editing,High,Done,Hamza Tanveer,phase-1,class-standard,req-FR,2026-09-18 15:56,2026-09-21 11:56,2026-09-19,2026-09-21
+38,3,Story,FR-19: User Presence Indicators,"Phase 1 (SRS v1.2) | Requirement ID: FR-19
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+The system must display a live participant list showing every user connected to the room with their name, avatar color, role, microphone status (muted/unmuted), and online indicator. The list must update in real time.
+
+Priority: High | Target: Semester 1
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: Real-Time CRDT Editing,High,Done,Maaz Ahmed,phase-1,class-standard,req-FR,2026-09-18 12:13,2026-09-22 12:13,2026-09-20,2026-09-22
+39,3,Story,FR-20: Disconnect Handling,"Phase 1 (SRS v1.2) | Requirement ID: FR-20
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+If a user's connection drops, their cursor and presence indicator must be removed from all other clients within 5 seconds via Yjs awareness timeout. Their document edits must be preserved. On reconnect, the client must re-sync its full Yjs document state from the server without data loss.
+
+Priority: Medium | Target: Semester 1
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: Real-Time CRDT Editing,Medium,Done,Hamza Tanveer,phase-1,class-standard,req-FR,2026-09-19 13:30,2026-09-22 13:30,2026-09-21,2026-09-22
+40,3,Story,FR-21: Multi-File Support,"Phase 1 (SRS v1.2) | Requirement ID: FR-21
+Attribution: Verified via Git branch feature/FR-21-multi-file-support
+
+Specification & Acceptance Criteria:
+Each room must support multiple files in a file tree. Each file has its own Y.Text instance. Users switch files without losing sync state on other files.
+
+Priority: Medium | Target: Semester 2
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: Real-Time CRDT Editing,Medium,Done,Omer Siddiqui,phase-1,class-standard,req-FR,2026-09-18 14:47,2026-09-22 14:47,2026-09-20,2026-09-22
+41,3,Story,FR-22: Monaco Editor Integration,"Phase 1 (SRS v1.2) | Requirement ID: FR-22
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+The editor must use Monaco Editor for syntax highlighting, auto-indentation, bracket matching, and multi-cursor support. The editor must be read-only for Viewers and writable only for Editors and Owner.
+
+Priority: High | Target: Semester 1
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: Real-Time CRDT Editing,High,Done,Maaz Ahmed,phase-1,class-standard,req-FR,2026-09-19 15:04,2026-09-22 15:04,2026-09-20,2026-09-22
+42,3,Story,FR-23: Language Selection,"Phase 1 (SRS v1.2) | Requirement ID: FR-23
+Attribution: Verified via Git branch FR-23-Language-Selection
+
+Specification & Acceptance Criteria:
+The active file's language must be selectable from a dropdown. Supported languages: JavaScript, Python, C++, C, Java, HTML/CSS. Syntax highlighting must update instantly. Language selection maps to Judge0 language IDs for execution.
+
+Priority: High | Target: Semester 1
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: Real-Time CRDT Editing,High,Done,Hamza Tanveer,phase-1,class-standard,req-FR,2026-09-19 10:21,2026-09-23 16:21,2026-09-21,2026-09-23
+43,3,Story,FR-24: Theme Selection,"Phase 1 (SRS v1.2) | Requirement ID: FR-24
+Attribution: Verified via Git branch FR-24-Theme-Selection
+
+Specification & Acceptance Criteria:
+The editor must support at least a dark and a light theme. The selected theme must persist per user across sessions in their profile.
+
+Priority: Low | Target: Semester 2
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: Real-Time CRDT Editing,Low,Done,Hamza Tanveer,phase-1,class-standard,req-FR,2026-09-20 11:38,2026-09-23 17:38,2026-09-21,2026-09-23
+44,3,Story,FR-25: Editor Keybindings,"Phase 1 (SRS v1.2) | Requirement ID: FR-25
+Attribution: Verified via Git branch FR-25-Editor-Keybindings
+
+Specification & Acceptance Criteria:
+Standard shortcuts must work: undo/redo (Ctrl+Z/Y), find (Ctrl+F), select all (Ctrl+A), comment/uncomment (Ctrl+/).
+
+Priority: Medium | Target: Semester 1
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: Real-Time CRDT Editing,Medium,Done,Hamza Tanveer,phase-1,class-standard,req-FR,2026-09-20 02:55,2026-09-23 18:55,2026-09-22,2026-09-23
+45,3,Story,FR-26: Font Size Adjustment,"Phase 1 (SRS v1.2) | Requirement ID: FR-26
+Attribution: Verified via Git branch feat/FR-26-font-size-adjustment
+
+Specification & Acceptance Criteria:
+Users must be able to adjust editor font size from a settings panel. The setting must persist per user.
+
+Priority: Low | Target: Semester 2
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: Real-Time CRDT Editing,Low,Done,Maaz Ahmed,phase-1,class-standard,req-FR,2026-09-19 04:12,2026-09-23 10:12,2026-09-20,2026-09-23
+46,4,Story,FR-27: Run Code,"Phase 1 (SRS v1.2) | Requirement ID: FR-27
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+Editors and Owner must be able to execute the active file's code via a Run button. The system must proxy the request to Judge0 and display results in an output panel.
+
+Priority: High | Target: Semester 2
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: Sandboxed Code Execution,High,Done,Hamza Tanveer,phase-1,class-standard,req-FR,2026-09-25 21:09,2026-09-29 13:09,2026-09-27,2026-09-29
+47,4,Story,FR-28: Multi-Language Execution,"Phase 1 (SRS v1.2) | Requirement ID: FR-28
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+Execution must support: JavaScript, Python 3, C++, C, and Java via Judge0 language IDs.
+
+Priority: High | Target: Semester 2
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: Sandboxed Code Execution,High,Done,Maaz Ahmed,phase-1,class-standard,req-FR,2026-09-26 18:26,2026-09-29 14:26,2026-09-28,2026-09-29
+48,4,Story,FR-29: Shared Execution Output,"Phase 1 (SRS v1.2) | Requirement ID: FR-29
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+Execution output (stdout, stderr, exit code, execution time) must be broadcast to all users in the room via WebSocket so all participants see results simultaneously.
+
+Priority: High | Target: Semester 2
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: Sandboxed Code Execution,High,Done,Hamza Tanveer,phase-1,class-standard,req-FR,2026-09-25 15:43,2026-09-29 15:43,2026-09-27,2026-09-29
+49,4,Story,FR-30: Execution Timeout,"Phase 1 (SRS v1.2) | Requirement ID: FR-30
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+Execution is capped at 10 seconds server-side. On timeout, Judge0 must terminate the process and the output panel must display a clear timeout message.
+
+Priority: High | Target: Semester 2
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: Sandboxed Code Execution,High,Done,Maaz Ahmed,phase-1,class-standard,req-FR,2026-09-27 16:00,2026-09-30 16:00,2026-09-29,2026-09-30
+50,4,Story,FR-31: Stdin Support,"Phase 1 (SRS v1.2) | Requirement ID: FR-31
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+A text field in the output panel must allow users to provide stdin before clicking Run.
+
+Priority: Medium | Target: Semester 2
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: Sandboxed Code Execution,Medium,Done,Hamza Tanveer,phase-1,class-standard,req-FR,2026-09-26 17:17,2026-09-30 17:17,2026-09-28,2026-09-30
+51,4,Story,FR-32: Execution Status Indicator,"Phase 1 (SRS v1.2) | Requirement ID: FR-32
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+The Run button must show a loading/running state during execution and reset on completion or timeout.
+
+Priority: Medium | Target: Semester 2
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: Sandboxed Code Execution,Medium,Done,Maaz Ahmed,phase-1,class-standard,req-FR,2026-09-27 18:34,2026-09-30 18:34,2026-09-29,2026-09-30
+52,4,Story,FR-33: HTML/CSS Live Preview,"Phase 1 (SRS v1.2) | Requirement ID: FR-33
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+When the active file is `.html`, a live preview pane must render the output in a sandboxed `<iframe>` in the browser, updating as the document changes. This bypasses Judge0.
+
+Priority: Low | Target: Semester 2
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: Sandboxed Code Execution,Low,Done,Hamza Tanveer,phase-1,class-standard,req-FR,2026-09-26 04:51,2026-09-30 10:51,2026-09-27,2026-09-30
+53,2,Story,FR-34: Real-Time Text Chat,"Phase 1 (SRS v1.2) | Requirement ID: FR-34
+Attribution: Verified via Git branch feat/fr-34-real-time-chat
+
+Specification & Acceptance Criteria:
+All users (Editors and Viewers) must be able to send and receive text messages in a chat panel in real time via WebSocket.
+
+Priority: Medium | Target: Semester 1
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Rooms, Roles & Workspace Files",Medium,Done,Omer Siddiqui,phase-1,class-standard,req-FR,2026-09-20 19:29,2026-09-24 11:29,2026-09-22,2026-09-24
+54,2,Story,FR-35: Chat History Persistence,"Phase 1 (SRS v1.2) | Requirement ID: FR-35
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+Chat messages must be stored in MongoDB and loaded on room join so prior conversation is accessible.
+
+Priority: Medium | Target: Semester 2
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Rooms, Roles & Workspace Files",Medium,Done,Maaz Ahmed,phase-1,class-standard,req-FR,2026-09-21 16:46,2026-09-24 12:46,2026-09-23,2026-09-24
+55,2,Story,FR-36: Message Display,"Phase 1 (SRS v1.2) | Requirement ID: FR-36
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+Each message must show the sender's display name (in their role color), message text, and timestamp.
+
+Priority: Medium | Target: Semester 1
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Rooms, Roles & Workspace Files",Medium,Done,Hamza Tanveer,phase-1,class-standard,req-FR,2026-09-20 13:03,2026-09-24 13:03,2026-09-22,2026-09-24
+56,5,Story,FR-45: Join Voice Channel,"Phase 1 (SRS v1.2) | Requirement ID: FR-45
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+Any user in a room may join the room's voice channel by clicking a microphone button. Joining voice is independent of editor access — a Viewer can listen in voice even if they cannot edit.
+
+Priority: High | Target: Semester 2
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: WebRTC Voice Communication,High,Done,Omer Siddiqui,phase-1,class-standard,req-FR,2026-09-28 05:08,2026-10-01 11:08,2026-09-29,2026-10-01
+57,5,Story,FR-46: Leave Voice Channel,"Phase 1 (SRS v1.2) | Requirement ID: FR-46
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+Users must be able to leave the voice channel at any time without leaving the room. Their editor session must remain active.
+
+Priority: High | Target: Semester 2
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: WebRTC Voice Communication,High,Done,Maaz Ahmed,phase-1,class-standard,req-FR,2026-09-27 20:25,2026-10-01 12:25,2026-09-29,2026-10-01
+58,5,Story,FR-47: Mute / Unmute Self,"Phase 1 (SRS v1.2) | Requirement ID: FR-47
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+Any user in the voice channel must be able to mute and unmute their own microphone at any time. Mute state must be reflected immediately in the participant list for all other users.
+
+Priority: High | Target: Semester 2
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: WebRTC Voice Communication,High,Done,Hamza Tanveer,phase-1,class-standard,req-FR,2026-09-27 07:42,2026-10-01 13:42,2026-09-28,2026-10-01
+59,5,Story,FR-48: Room Leader Can Mute Participant,"Phase 1 (SRS v1.2) | Requirement ID: FR-48
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+The Room Leader and Owner must be able to mute any specific participant in the voice channel. The muted user must receive a notification (""You were muted by the Room Leader""). The user may unmute themselves afterward unless the Room Leader applies a ""hard mute.""
+
+Priority: Medium | Target: Semester 2
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: WebRTC Voice Communication,Medium,Done,Omer Siddiqui,phase-1,class-standard,req-FR,2026-09-27 22:59,2026-10-01 14:59,2026-09-29,2026-10-01
+60,5,Story,FR-49: Room Leader Hard Mute,"Phase 1 (SRS v1.2) | Requirement ID: FR-49
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+The Room Leader must be able to apply a ""hard mute"" on a participant that prevents them from unmuting themselves until the Room Leader releases it. This mirrors the ""mute all"" instructor control in Zoom.
+
+Priority: Medium | Target: Semester 2
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: WebRTC Voice Communication,Medium,Done,Maaz Ahmed,phase-1,class-standard,req-FR,2026-09-29 19:16,2026-10-02 15:16,2026-10-01,2026-10-02
+61,5,Story,FR-50: Mute All,"Phase 1 (SRS v1.2) | Requirement ID: FR-50
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+The Room Leader must be able to mute all participants simultaneously with a single ""Mute All"" control. Individual users may unmute themselves after this unless individually hard-muted.
+
+Priority: Medium | Target: Semester 2
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: WebRTC Voice Communication,Medium,Done,Hamza Tanveer,phase-1,class-standard,req-FR,2026-09-28 16:33,2026-10-02 16:33,2026-09-30,2026-10-02
+62,5,Story,FR-51: Voice Access Control,"Phase 1 (SRS v1.2) | Requirement ID: FR-51
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+The Room Leader may restrict voice channel joining to Editors only, preventing Viewers from entering voice. This setting must be togglable during an active session.
+
+Priority: Low | Target: Semester 2
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: WebRTC Voice Communication,Low,Done,Omer Siddiqui,phase-1,class-standard,req-FR,2026-09-29 17:50,2026-10-02 17:50,2026-10-01,2026-10-02
+63,5,Story,FR-52: Speaking Indicator,"Phase 1 (SRS v1.2) | Requirement ID: FR-52
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+While a user is actively speaking (audio level above threshold), a visual indicator (animated ring or icon) must appear next to their name in the participant list — visible to all users in the room. This mirrors the speaking indicator in Google Meet.
+
+Priority: Medium | Target: Semester 2
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: WebRTC Voice Communication,Medium,Done,Maaz Ahmed,phase-1,class-standard,req-FR,2026-09-28 18:07,2026-10-02 18:07,2026-09-30,2026-10-02
+64,5,Story,FR-53: WebRTC Signalling Server,"Phase 1 (SRS v1.2) | Requirement ID: FR-53
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+The backend must provide a Socket.IO-based signalling server to coordinate WebRTC peer connections (SDP offer/answer exchange and ICE candidate relay). A STUN server (Google's public STUN or self-hosted) must be configured. A TURN server must be available as a fallback for participants behind symmetric NAT.
+
+Priority: High | Target: Semester 2
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: WebRTC Voice Communication,High,Done,Hamza Tanveer,phase-1,class-standard,req-FR,2026-09-30 10:24,2026-10-03 10:24,2026-10-01,2026-10-03
+65,3,Story,FR-37: Automatic Snapshots,"Phase 1 (SRS v1.2) | Requirement ID: FR-37
+Attribution: Verified via Git branch feat/fr37-fr38-workspace-snapshots-and-security
+
+Specification & Acceptance Criteria:
+The server must automatically save a snapshot of the room's Y.Doc state to MongoDB every 10 minutes, and also on any manual trigger by the Owner.
+
+Priority: Low | Target: Semester 2
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: Real-Time CRDT Editing,Low,Done,Omer Siddiqui,phase-1,class-standard,req-FR,2026-09-21 14:20,2026-09-24 14:20,2026-09-23,2026-09-24
+66,3,Story,FR-38: Snapshot Restore,"Phase 1 (SRS v1.2) | Requirement ID: FR-38
+Attribution: Verified via Git branch feat/fr37-fr38-workspace-snapshots-and-security
+
+Specification & Acceptance Criteria:
+The Owner must be able to view a timestamped snapshot list and restore the room's files to any prior snapshot.
+
+Priority: Low | Target: Semester 2
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[ ] Implementation complete on isolated feature branch (feat/fr37-fr38-workspace-snapshots-and-security)
+[ ] Linked NFR & automated verification tests passing
+[ ] Peer code review approved & merged cleanly to main",,Phase 1: Real-Time CRDT Editing,Low,Review/Staging,Omer Siddiqui,phase-1,class-standard,req-FR,2026-10-15 10:00,,2026-11-02,2026-11-26
+67,66,Sub-task,FR-38 [Sub-task 1]: Build snapshot restore endpoint overwriting canonical Y.Doc state,"Decomposed Scrumban execution task for FR-38: Snapshot Restore.
+Parent Requirement: FR-38
+Branch: feat/fr37-fr38-workspace-snapshots-and-security",,,Low,Done,Omer Siddiqui,phase-1,class-standard,subtask,2026-10-15 10:00,2026-11-02 17:15,2026-11-02,2026-11-26
+68,66,Sub-task,FR-38 [Sub-task 2]: Wire WorkspaceView snapshot timeline & restore confirmation modal,"Decomposed Scrumban execution task for FR-38: Snapshot Restore.
+Parent Requirement: FR-38
+Branch: feat/fr37-fr38-workspace-snapshots-and-security",,,Low,Done,Omer Siddiqui,phase-1,class-standard,subtask,2026-10-15 10:00,2026-11-02 17:25,2026-11-02,2026-11-26
+69,66,Sub-task,FR-38 [Sub-task 3]: Verify clean Close-1001 client re-hydration after rollback on staging,"Decomposed Scrumban execution task for FR-38: Snapshot Restore.
+Parent Requirement: FR-38
+Branch: feat/fr37-fr38-workspace-snapshots-and-security",,,Low,Review/Staging,Hamza Tanveer,phase-1,class-standard,subtask,2026-10-15 10:00,,2026-11-02,2026-11-26
+70,2,Story,FR-54: Create File,"Phase 1 (SRS v1.2) | Requirement ID: FR-54
+Attribution: Verified via Git branch feat/FR-54-create-file
+
+Specification & Acceptance Criteria:
+Editors and Owner must be able to create a new file in the room file tree with a specified name and extension.
+
+Priority: Medium | Target: Semester 2
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Rooms, Roles & Workspace Files",Medium,Done,Omer Siddiqui,phase-1,class-standard,req-FR,2026-09-21 15:37,2026-09-25 15:37,2026-09-23,2026-09-25
+71,2,Story,FR-55: Rename File,"Phase 1 (SRS v1.2) | Requirement ID: FR-55
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+The Owner must be able to rename any file. The change must propagate to all connected clients immediately.
+
+Priority: Low | Target: Semester 2
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Rooms, Roles & Workspace Files",Low,Done,Omer Siddiqui,phase-1,class-standard,req-FR,2026-09-22 16:54,2026-09-25 16:54,2026-09-23,2026-09-25
+72,2,Story,FR-56: Delete File,"Phase 1 (SRS v1.2) | Requirement ID: FR-56
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+The Owner must be able to delete a file. Deletion must propagate to all clients and remove the associated Y.Text from the Yjs document.
+
+Priority: Low | Target: Semester 2
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Rooms, Roles & Workspace Files",Low,Done,Maaz Ahmed,phase-1,class-standard,req-FR,2026-09-21 11:11,2026-09-25 17:11,2026-09-23,2026-09-25
+73,2,Story,FR-57: Export File,"Phase 1 (SRS v1.2) | Requirement ID: FR-57
+Attribution: Verified via Git branch feat/FR-57-export-file-workspace
+
+Specification & Acceptance Criteria:
+Any user must be able to download the active file as a plain text file with the correct extension.
+
+Priority: Medium | Target: Semester 2
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Rooms, Roles & Workspace Files",Medium,Done,Omer Siddiqui,phase-1,class-standard,req-FR,2026-09-22 12:28,2026-09-25 18:28,2026-09-23,2026-09-25
+74,6,Story,NFR-01: Sync Latency,"Phase 1 (SRS v1.2) | Requirement ID: NFR-01
+Attribution: Verified via Git commit (2026-10-06)
+
+Specification & Acceptance Criteria:
+Yjs document updates must propagate to all clients in the same room within 200ms under normal broadband conditions.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Omer Siddiqui,phase-1,class-intangible,req-NFR,2026-10-02 22:05,2026-10-06 14:05,2026-10-04,2026-10-06
+75,6,Story,NFR-02: Editor Load Time,"Phase 1 (SRS v1.2) | Requirement ID: NFR-02
+Attribution: Verified via Git commit (2026-10-06)
+
+Specification & Acceptance Criteria:
+Monaco Editor and all JavaScript bundles must be interactive within 4 seconds on a standard broadband connection.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Omer Siddiqui,phase-1,class-intangible,req-NFR,2026-10-02 09:22,2026-10-06 15:22,2026-10-03,2026-10-06
+76,6,Story,NFR-03: Execution Response Time,"Phase 1 (SRS v1.2) | Requirement ID: NFR-03
+Attribution: Verified via Git commit (2026-10-06)
+
+Specification & Acceptance Criteria:
+For programs under 100 lines with no I/O loops, execution results must appear within 5 seconds of clicking Run.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Omer Siddiqui,phase-1,class-intangible,req-NFR,2026-10-04 00:39,2026-10-07 16:39,2026-10-05,2026-10-07
+77,6,Story,NFR-04: Concurrent Users per Room,"Phase 1 (SRS v1.2) | Requirement ID: NFR-04
+Attribution: Verified via Git commit (2026-10-06)
+
+Specification & Acceptance Criteria:
+The system must support at least 10 simultaneous users per room (editing + voice) without sync performance degradation.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Omer Siddiqui,phase-1,class-intangible,req-NFR,2026-10-04 21:56,2026-10-07 17:56,2026-10-06,2026-10-07
+78,6,Story,NFR-05: WebSocket Throughput,"Phase 1 (SRS v1.2) | Requirement ID: NFR-05
+Attribution: Verified via Git commit (2026-10-06)
+
+Specification & Acceptance Criteria:
+The relay server must handle at least 100 WebSocket messages per second per room without loss or reordering.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Omer Siddiqui,phase-1,class-intangible,req-NFR,2026-10-03 18:13,2026-10-07 18:13,2026-10-05,2026-10-07
+79,6,Story,NFR-06: Voice Latency,"Phase 1 (SRS v1.2) | Requirement ID: NFR-06
+Attribution: Verified via Git commit (2026-10-06)
+
+Specification & Acceptance Criteria:
+End-to-end voice latency for users on the same regional network must not exceed 150ms under normal conditions. This is the WebRTC peer-to-peer target, not server-relayed.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Omer Siddiqui,phase-1,class-intangible,req-NFR,2026-10-04 10:30,2026-10-07 10:30,2026-10-05,2026-10-07
+80,6,Story,NFR-07: Automatic WebSocket Reconnection,"Phase 1 (SRS v1.2) | Requirement ID: NFR-07
+Attribution: Verified via Git commit (2026-10-06)
+
+Specification & Acceptance Criteria:
+On connection drop, the client must reconnect with exponential backoff (initial 1s, max 30s). On reconnect, full Yjs document state must be re-synced without data loss.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Omer Siddiqui,phase-1,class-intangible,req-NFR,2026-10-04 11:47,2026-10-08 11:47,2026-10-06,2026-10-08
+81,6,Story,NFR-08: Data Durability,"Phase 1 (SRS v1.2) | Requirement ID: NFR-08
+Attribution: Verified via Git commit (2026-10-06)
+
+Specification & Acceptance Criteria:
+All room content stored in MongoDB must survive server restarts. Yjs document state must be persisted using a debounced write strategy: writes are triggered after 2000ms of inactivity to avoid excessive I/O on rapid keystrokes.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Omer Siddiqui,phase-1,class-intangible,req-NFR,2026-10-05 12:04,2026-10-08 12:04,2026-10-06,2026-10-08
+82,6,Story,NFR-09: CRDT Consistency,"Phase 1 (SRS v1.2) | Requirement ID: NFR-09
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+Yjs must guarantee that all clients converge to the same document state after all pending operations are delivered, regardless of delivery order.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Hamza Tanveer,phase-1,class-intangible,req-NFR,2026-10-04 07:21,2026-10-08 13:21,2026-10-06,2026-10-08
+83,6,Story,NFR-10: Voice Reconnection,"Phase 1 (SRS v1.2) | Requirement ID: NFR-10
+Attribution: Verified via Git branch feat/NFR-10-voice-reconnect
+
+Specification & Acceptance Criteria:
+If a WebRTC peer connection fails, the client must automatically attempt to renegotiate the connection. If renegotiation fails after 3 attempts, the user must be notified and offered a manual rejoin option.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Omer Siddiqui,phase-1,class-intangible,req-NFR,2026-10-05 08:38,2026-10-08 14:38,2026-10-06,2026-10-08
+84,1,Story,NFR-11: Short-Lived Access Tokens,"Phase 1 (SRS v1.2) | Requirement ID: NFR-11
+Attribution: Verified via Git branch feat/NFR-11-rs256-tokens
+
+Specification & Acceptance Criteria:
+JWT access tokens must expire after 15 minutes. They must be signed with RS256 (asymmetric) rather than HS256 so the private signing key is never exposed to client-facing services.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: Auth & Identity Security,High,Done,Omer Siddiqui,phase-1,class-intangible,req-NFR,2026-09-16 12:40,2026-09-19 12:40,2026-09-18,2026-09-19
+85,1,Story,NFR-12: Refresh Token Storage,"Phase 1 (SRS v1.2) | Requirement ID: NFR-12
+Attribution: Verified via Git branch feat/NFR-12-refresh-token-storage
+
+Specification & Acceptance Criteria:
+Refresh tokens must be stored exclusively in HTTP-only, Secure, SameSite=Strict cookies. They must never appear in response bodies, URLs, or JavaScript-accessible storage. Server-side, each refresh token must be stored as a bcrypt hash — the plaintext token must not be stored.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: Auth & Identity Security,High,Done,Omer Siddiqui,phase-1,class-intangible,req-NFR,2026-09-16 13:57,2026-09-20 13:57,2026-09-18,2026-09-20
+86,1,Story,NFR-13: Refresh Token Rotation and Reuse Detection,"Phase 1 (SRS v1.2) | Requirement ID: NFR-13
+Attribution: Verified via Git branch NFR-13-Refresh-Token-Rotation
+
+Specification & Acceptance Criteria:
+Every refresh generates a new token and invalidates the old one. Presentation of an already-rotated token must trigger invalidation of the entire session family and force full re-authentication. This prevents refresh token theft and replay.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-expedite
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: Auth & Identity Security,High,Done,Hamza Tanveer,phase-1,class-expedite,req-NFR,2026-09-17 14:14,2026-09-20 14:14,2026-09-18,2026-09-20
+87,1,Story,NFR-14: Brute Force Prevention,"Phase 1 (SRS v1.2) | Requirement ID: NFR-14
+Attribution: Verified via Git branch feat/NFR-14-brute-force-prevention
+
+Specification & Acceptance Criteria:
+Login endpoints must enforce: per-email lockout after 5 failed attempts in 10 minutes (lockout: 15 minutes); per-IP block after 20 failed attempts across any accounts in 10 minutes (block: 1 hour). All lockout and block events must be logged with timestamp and IP.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-expedite
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: Auth & Identity Security,High,Done,Maaz Ahmed,phase-1,class-expedite,req-NFR,2026-09-16 09:31,2026-09-20 15:31,2026-09-18,2026-09-20
+88,1,Story,NFR-15: CSRF Protection,"Phase 1 (SRS v1.2) | Requirement ID: NFR-15
+Attribution: Verified via Git branch feat/NFR-15-csrf-protection
+
+Specification & Acceptance Criteria:
+All state-changing API endpoints must require a CSRF token or use the SameSite=Strict cookie policy with double-submit cookie pattern to prevent cross-site request forgery.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: Auth & Identity Security,High,Done,Maaz Ahmed,phase-1,class-intangible,req-NFR,2026-09-17 10:48,2026-09-20 16:48,2026-09-18,2026-09-20
+89,1,Story,NFR-16: Password Policy Enforcement,"Phase 1 (SRS v1.2) | Requirement ID: NFR-16
+Attribution: Verified via Git branch NFR-16-Password-Policy-Enforcement
+
+Specification & Acceptance Criteria:
+Passwords must meet minimum complexity (8+ chars, uppercase, lowercase, digit, special character). The system must check submitted passwords against the HaveIBeenPwned API (k-anonymity model) and reject known-breached passwords without transmitting the full password.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: Auth & Identity Security,High,Done,Hamza Tanveer,phase-1,class-intangible,req-NFR,2026-09-18 01:05,2026-09-21 17:05,2026-09-20,2026-09-21
+90,6,Story,NFR-17: WebSocket Authentication on Handshake,"Phase 1 (SRS v1.2) | Requirement ID: NFR-17
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+Every WebSocket connection must present a valid, non-expired JWT access token during the HTTP upgrade handshake. Connections without a valid token must be rejected before the WebSocket is established.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Omer Siddiqui,phase-1,class-intangible,req-NFR,2026-09-22 18:45,2026-09-26 10:45,2026-09-24,2026-09-26
+91,6,Story,NFR-18: Server-Side Role Enforcement on Every Message,"Phase 1 (SRS v1.2) | Requirement ID: NFR-18
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+The WebSocket relay server must check the sender's current role on every incoming Yjs document update message before relaying it. Messages from Viewer-role connections must be silently dropped. Role state must be read from an in-memory session store (not re-queried from the database on every message) to avoid database bottlenecks while remaining current after live role changes.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-expedite
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Maaz Ahmed,phase-1,class-expedite,req-NFR,2026-09-22 05:02,2026-09-26 11:02,2026-09-23,2026-09-26
+92,6,Story,NFR-19: Role Change Propagation,"Phase 1 (SRS v1.2) | Requirement ID: NFR-19
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+When the Room Leader changes a user's role, the in-memory session store must be updated atomically before the role-change event is broadcast to clients. This prevents a race condition where a newly demoted user's in-flight messages are relayed after demotion.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Hamza Tanveer,phase-1,class-intangible,req-NFR,2026-09-22 20:19,2026-09-26 12:19,2026-09-24,2026-09-26
+93,6,Story,NFR-20: Message Size Limits,"Phase 1 (SRS v1.2) | Requirement ID: NFR-20
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+The WebSocket server must reject any single message exceeding 512KB. This prevents memory exhaustion from malformed or malicious oversized Yjs update payloads.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Omer Siddiqui,phase-1,class-intangible,req-NFR,2026-09-24 17:36,2026-09-27 13:36,2026-09-26,2026-09-27
+94,6,Story,NFR-21: Transport Encryption (TLS),"Phase 1 (SRS v1.2) | Requirement ID: NFR-21
+Attribution: Verified via Git branch feat/NFR-21-tls
+
+Specification & Acceptance Criteria:
+All HTTP and WebSocket traffic must be encrypted with TLS 1.2 minimum (TLS 1.3 preferred). Plain HTTP and WS connections must be redirected to HTTPS/WSS. TLS certificates must be obtained via Let's Encrypt and auto-renewed.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Omer Siddiqui,phase-1,class-intangible,req-NFR,2026-09-23 14:53,2026-09-27 14:53,2026-09-25,2026-09-27
+95,6,Story,NFR-22: Sensitive Field Encryption at Rest,"Phase 1 (SRS v1.2) | Requirement ID: NFR-22
+Attribution: Verified via Git branch NFR-22-Sensitive-Field-Encryption-at-Rest
+
+Specification & Acceptance Criteria:
+Sensitive database fields (email addresses, IP address logs, session metadata) must be encrypted at rest using AES-256-GCM at the application layer before writing to MongoDB. Encryption keys must be stored in environment variables, not in the database or source code.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Hamza Tanveer,phase-1,class-intangible,req-NFR,2026-09-24 15:10,2026-09-27 15:10,2026-09-26,2026-09-27
+96,6,Story,NFR-23: No Sensitive Data in Logs,"Phase 1 (SRS v1.2) | Requirement ID: NFR-23
+Attribution: Verified via Git branch NFR-23-No-Sensitive-Data-in-Logs
+
+Specification & Acceptance Criteria:
+Application logs must never contain passwords, JWT tokens, refresh tokens, raw email addresses, or code content. Log entries must use user IDs and room IDs as identifiers. Log files must be stored with restricted filesystem permissions (chmod 640).
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Hamza Tanveer,phase-1,class-intangible,req-NFR,2026-09-23 16:27,2026-09-27 16:27,2026-09-25,2026-09-27
+97,6,Story,NFR-24: No PII in JWT Payload,"Phase 1 (SRS v1.2) | Requirement ID: NFR-24
+Attribution: Verified via Git commit (2026-10-06)
+
+Specification & Acceptance Criteria:
+JWT access tokens must contain only: user ID, token expiry, and token type. They must not contain email addresses, display names, IP addresses, or role information. Role and profile data must be fetched from the server on demand.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Omer Siddiqui,phase-1,class-intangible,req-NFR,2026-09-25 17:44,2026-09-28 17:44,2026-09-26,2026-09-28
+98,6,Story,NFR-25: Room Data Isolation,"Phase 1 (SRS v1.2) | Requirement ID: NFR-25
+Attribution: Verified via Git branch feat/nfr-25-optimal-data-isolation
+
+Specification & Acceptance Criteria:
+The database schema and API must guarantee that a user can only access data (files, chat, snapshots) for rooms they are a member of. All database queries for room data must include the requesting user's ID as a filter condition — there must be no ""get all rooms"" or ""get room by ID"" endpoint without membership verification.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Omer Siddiqui,phase-1,class-intangible,req-NFR,2026-09-24 12:01,2026-09-28 18:01,2026-09-26,2026-09-28
+99,6,Story,NFR-26: Code Content Privacy,"Phase 1 (SRS v1.2) | Requirement ID: NFR-26
+Attribution: Verified via Git branch feat/nfr-26-resilience
+
+Specification & Acceptance Criteria:
+User-submitted code must not be logged, cached in plaintext outside of the room's Yjs document, or transmitted to any third party other than the Judge0 execution sandbox. Judge0 submissions must not include user-identifying metadata.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Omer Siddiqui,phase-1,class-intangible,req-NFR,2026-09-25 04:18,2026-09-28 10:18,2026-09-26,2026-09-28
+100,6,Story,NFR-27: Secrets Management,"Phase 1 (SRS v1.2) | Requirement ID: NFR-27
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+All secrets (JWT private key, MongoDB URI, Judge0 API key, TURN server credentials, encryption keys) must be stored in environment variables loaded from a `.env` file excluded from version control via `.gitignore`. No secrets may be hardcoded in any source file. In production, secrets must be injected via the deployment platform's secret management system (e.g., Railway environment variables, Docker secrets).
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Maaz Ahmed,phase-1,class-intangible,req-NFR,2026-09-24 19:35,2026-09-28 11:35,2026-09-26,2026-09-28
+101,6,Story,NFR-28: Security Headers,"Phase 1 (SRS v1.2) | Requirement ID: NFR-28
+Attribution: Verified via Git branch feat/fr37-fr38-workspace-snapshots-and-security
+
+Specification & Acceptance Criteria:
+All HTTP responses must include: `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Content-Security-Policy` (restricting script sources to self and trusted CDNs), and `Referrer-Policy: no-referrer`. These must be enforced via the `helmet` middleware on the Express server.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-expedite
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Omer Siddiqui,phase-1,class-expedite,req-NFR,2026-09-25 06:52,2026-09-29 12:52,2026-09-26,2026-09-29
+102,5,Story,NFR-29: Encrypted Voice Streams,"Phase 1 (SRS v1.2) | Requirement ID: NFR-29
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+All WebRTC audio streams must be encrypted using DTLS-SRTP, which is mandatory in all modern WebRTC implementations. No unencrypted audio must be transmitted.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: WebRTC Voice Communication,High,Done,Hamza Tanveer,phase-1,class-intangible,req-NFR,2026-09-29 05:41,2026-10-03 11:41,2026-09-30,2026-10-03
+103,5,Story,NFR-30: TURN Server Credential Security,"Phase 1 (SRS v1.2) | Requirement ID: NFR-30
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+TURN server credentials issued to clients must be time-limited (expiry: 1 hour) and generated server-side using HMAC. Credentials must be unique per user per session and must not be reusable after expiry.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: WebRTC Voice Communication,High,Done,Omer Siddiqui,phase-1,class-intangible,req-NFR,2026-09-30 06:58,2026-10-03 12:58,2026-10-01,2026-10-03
+104,5,Story,NFR-31: No Voice Recording,"Phase 1 (SRS v1.2) | Requirement ID: NFR-31
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+The system must not record, store, or relay audio streams through the server (except for TURN relay when required by NAT). Voice data must be peer-to-peer only. No audio data may be written to disk or database at any point.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,Phase 1: WebRTC Voice Communication,High,Done,Maaz Ahmed,phase-1,class-intangible,req-NFR,2026-09-29 21:15,2026-10-03 13:15,2026-10-01,2026-10-03
+105,6,Story,NFR-32: Process Management with PM2,"Phase 1 (SRS v1.2) | Requirement ID: NFR-32
+Attribution: Verified via Git branch feat/NFR-32-pm2-process-management
+
+Specification & Acceptance Criteria:
+The Node.js server must run under PM2 in cluster mode, spawning one worker process per available CPU core. PM2 must automatically restart crashed workers and must be configured to restart workers that exceed 512MB memory usage. PM2 logs must be rotated daily and retained for 14 days.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Maaz Ahmed,phase-1,class-intangible,req-NFR,2026-09-30 08:32,2026-10-04 14:32,2026-10-01,2026-10-04
+106,6,Story,NFR-33: Reverse Proxy with Nginx,"Phase 1 (SRS v1.2) | Requirement ID: NFR-33
+Attribution: Verified via Git branch NFR-33-reverse-proxy-with-nginx-by-maaz
+
+Specification & Acceptance Criteria:
+All incoming traffic must pass through an Nginx reverse proxy before reaching the Node.js application. Nginx handles: TLS termination, HTTP to HTTPS redirection, WebSocket upgrade proxying (`Upgrade` and `Connection` headers), static file serving (client bundle, assets), and connection rate limiting at the network layer.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Maaz Ahmed,phase-1,class-intangible,req-NFR,2026-09-30 23:49,2026-10-04 15:49,2026-10-02,2026-10-04
+107,6,Story,NFR-34: Connection Rate Limiting at Proxy Layer,"Phase 1 (SRS v1.2) | Requirement ID: NFR-34
+Attribution: Verified via Git commit (2026-09-23)
+
+Specification & Acceptance Criteria:
+Nginx must enforce: a maximum of 20 new HTTP connections per second per IP (`limit_req`), a maximum of 100 concurrent connections per IP (`limit_conn`). These limits protect against connection floods before requests reach Node.js.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Omer Siddiqui,phase-1,class-intangible,req-NFR,2026-10-01 20:06,2026-10-04 16:06,2026-10-03,2026-10-04
+108,6,Story,NFR-35: API Rate Limiting at Application Layer,"Phase 1 (SRS v1.2) | Requirement ID: NFR-35
+Attribution: Verified via Git branch feat/NFR-35-rate-limiting
+
+Specification & Acceptance Criteria:
+The Express application must enforce per-user and per-IP rate limits using `express-rate-limit` with a Redis (or in-memory) store:
+- Auth endpoints (login, register, refresh): 10 requests per minute per IP
+- Code execution endpoint: 10 requests per minute per user
+- General API endpoints: 100 requests per minute per user
+Responses exceeding the limit must return HTTP 429 with a `Retry-After` header.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Omer Siddiqui,phase-1,class-intangible,req-NFR,2026-10-01 17:23,2026-10-05 17:23,2026-10-03,2026-10-05
+109,6,Story,NFR-36: WebSocket Connection Limits per Room,"Phase 1 (SRS v1.2) | Requirement ID: NFR-36
+Attribution: Verified via Git branch feat/NFR-36-websocket-connection-limits
+
+Specification & Acceptance Criteria:
+The server must enforce a maximum of 20 simultaneous WebSocket connections per room. Connection attempts beyond this limit must be rejected with a clear error message. This prevents a single room from consuming disproportionate server resources.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Maaz Ahmed,phase-1,class-intangible,req-NFR,2026-10-02 18:40,2026-10-05 18:40,2026-10-04,2026-10-05
+110,6,Story,NFR-37: Memory-Efficient Yjs Document Management,"Phase 1 (SRS v1.2) | Requirement ID: NFR-37
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+Yjs documents for inactive rooms (no connected clients for more than 30 minutes) must be unloaded from server memory and persisted to the database. When the next client connects to that room, the document must be reloaded from the database. This prevents unbounded memory growth as the number of rooms increases.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Hamza Tanveer,phase-1,class-intangible,req-NFR,2026-10-01 10:57,2026-10-05 10:57,2026-10-03,2026-10-05
+111,6,Story,NFR-38: Graceful Shutdown,"Phase 1 (SRS v1.2) | Requirement ID: NFR-38
+Attribution: Verified via Git branch feat/NFR-38-graceful-shutdown
+
+Specification & Acceptance Criteria:
+The server must handle `SIGTERM` and `SIGINT` signals gracefully: stop accepting new connections, complete in-flight requests (timeout: 10 seconds), persist all in-memory Yjs document states to the database, then exit. This prevents data loss during deployments and server restarts.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Maaz Ahmed,phase-1,class-intangible,req-NFR,2026-10-02 11:14,2026-10-05 11:14,2026-10-03,2026-10-05
+112,6,Story,NFR-39: Health Check Endpoint,"Phase 1 (SRS v1.2) | Requirement ID: NFR-39
+Attribution: Verified via Git branch NFR-39-Health-Check
+
+Specification & Acceptance Criteria:
+The server must expose a `GET /health` endpoint that returns HTTP 200 with a JSON payload containing: server uptime, memory usage, active room count, and active WebSocket connection count. This endpoint must be unauthenticated and used by the process manager and any monitoring tool to verify server health.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Hamza Tanveer,phase-1,class-intangible,req-NFR,2026-10-02 06:31,2026-10-06 12:31,2026-10-04,2026-10-06
+113,6,Story,NFR-40: Database Connection Pooling,"Phase 1 (SRS v1.2) | Requirement ID: NFR-40
+Attribution: Verified via Git branch feat/NFR-40-database-connection-pooling
+
+Specification & Acceptance Criteria:
+The MongoDB connection must use Mongoose with a configured connection pool (min: 5, max: 20 connections). Idle connections must time out after 30 seconds. The pool size must be tunable via environment variable without code changes.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Maaz Ahmed,phase-1,class-intangible,req-NFR,2026-10-03 07:48,2026-10-06 13:48,2026-10-04,2026-10-06
+114,6,Story,NFR-41: Static Asset Caching,"Phase 1 (SRS v1.2) | Requirement ID: NFR-41
+Attribution: Verified via Git branch feat/NFR-41-static-asset-caching
+
+Specification & Acceptance Criteria:
+The Nginx reverse proxy must serve the React frontend bundle and static assets with `Cache-Control: public, max-age=31536000, immutable` for versioned filenames (content-hashed by the build tool). The HTML entry point must use `Cache-Control: no-cache` to ensure users always get the latest version.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Maaz Ahmed,phase-1,class-intangible,req-NFR,2026-10-05 23:55,2026-10-09 15:55,2026-10-07,2026-10-09
+115,6,Story,NFR-42: Compression,"Phase 1 (SRS v1.2) | Requirement ID: NFR-42
+Attribution: Verified via Git branch NFR-42-Compression
+
+Specification & Acceptance Criteria:
+Nginx must enable gzip or Brotli compression for all text-based responses (HTML, JS, CSS, JSON) above 1KB. This reduces bandwidth and improves load times for the client bundle, which includes the Monaco Editor.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Hamza Tanveer,phase-1,class-intangible,req-NFR,2026-10-05 10:12,2026-10-09 16:12,2026-10-06,2026-10-09
+116,6,Story,NFR-43: Resource Limits on Judge0 Execution,"Phase 1 (SRS v1.2) | Requirement ID: NFR-43
+Attribution: Balanced Scrumban pull assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+Each Judge0 code submission must be configured with hard resource limits: maximum CPU time 10 seconds, maximum wall clock time 12 seconds, maximum memory 128MB, maximum output size 64KB. These limits must be enforced by Judge0 at the container level and cannot be overridden by user input.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Omer Siddiqui,phase-1,class-intangible,req-NFR,2026-10-06 01:29,2026-10-09 17:29,2026-10-07,2026-10-09
+117,6,Story,NFR-44: Zero Client Installation,"Phase 1 (SRS v1.2) | Requirement ID: NFR-44
+Attribution: Verified via Git branch NFR-44-Zero-Client-Installation
+
+Specification & Acceptance Criteria:
+The complete application including voice chat must run in a modern browser with no plugins or extensions. WebRTC audio must work natively.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Hamza Tanveer,phase-1,class-intangible,req-NFR,2026-10-06 22:46,2026-10-09 18:46,2026-10-08,2026-10-09
+118,6,Story,NFR-45: Intuitive Onboarding,"Phase 1 (SRS v1.2) | Requirement ID: NFR-45
+Attribution: Verified via Git branch NFR-45-Intuitive-Onboarding
+
+Specification & Acceptance Criteria:
+A new user must be able to register, create a room, and begin a collaborative session within 3 minutes without documentation.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Hamza Tanveer,phase-1,class-intangible,req-NFR,2026-10-06 10:03,2026-10-10 10:03,2026-10-08,2026-10-10
+119,6,Story,NFR-46: Responsive Feedback,"Phase 1 (SRS v1.2) | Requirement ID: NFR-46
+Attribution: Verified via Git branch NFR-46-Responsive-Feedback
+
+Specification & Acceptance Criteria:
+Every user action must produce visible feedback within 300ms — a result, a loading indicator, or an error message.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Hamza Tanveer,phase-1,class-intangible,req-NFR,2026-10-07 11:20,2026-10-10 11:20,2026-10-08,2026-10-10
+120,6,Story,NFR-47: Error Messaging,"Phase 1 (SRS v1.2) | Requirement ID: NFR-47
+Attribution: Verified via Git branch NFR-47-Error-Messaging
+
+Specification & Acceptance Criteria:
+All errors must be shown in plain English. No raw error codes, stack traces, or internal identifiers may be exposed to the user.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Hamza Tanveer,phase-1,class-intangible,req-NFR,2026-10-06 12:37,2026-10-10 12:37,2026-10-08,2026-10-10
+121,6,Story,NFR-48: Modular Backend Architecture,"Phase 1 (SRS v1.2) | Requirement ID: NFR-48
+Attribution: Verified via Git branch NFR-48-Modular-Backend-Architecture
+
+Specification & Acceptance Criteria:
+The backend must be structured as independent modules: auth, rooms, websocket-relay, execution, voice-signalling, and infrastructure (rate limiting, health checks). Each module must be independently testable.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Hamza Tanveer,phase-1,class-intangible,req-NFR,2026-10-07 13:54,2026-10-10 13:54,2026-10-08,2026-10-10
+122,6,Story,NFR-49: Environment-Based Configuration,"Phase 1 (SRS v1.2) | Requirement ID: NFR-49
+Attribution: Verified via Git branch feat/NFR-49-environment-configuration
+
+Specification & Acceptance Criteria:
+All environment-specific values must be stored in `.env`. No values may be hardcoded. The application must fail fast on startup if required environment variables are missing, with a clear error message identifying the missing variable.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Maaz Ahmed,phase-1,class-intangible,req-NFR,2026-10-07 08:11,2026-10-11 14:11,2026-10-09,2026-10-11
+123,6,Story,NFR-50: Code Documentation,"Phase 1 (SRS v1.2) | Requirement ID: NFR-50
+Attribution: Verified via Git branch NFR-50-Code-Documentation
+
+Specification & Acceptance Criteria:
+All public functions and modules must have JSDoc comments. The WebSocket message protocol and role enforcement logic must have inline comments explaining the security reasoning.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Hamza Tanveer,phase-1,class-intangible,req-NFR,2026-10-08 09:28,2026-10-11 15:28,2026-10-09,2026-10-11
+124,6,Story,NFR-51: Stateless REST API,"Phase 1 (SRS v1.2) | Requirement ID: NFR-51
+Attribution: Verified via Git branch feat/NFR-51-stateless-rest-api
+
+Specification & Acceptance Criteria:
+The REST API must be stateless (session state in tokens and DB, not server memory) so it can scale horizontally.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Hamza Tanveer,phase-1,class-intangible,req-NFR,2026-10-08 00:45,2026-10-11 16:45,2026-10-10,2026-10-11
+125,6,Story,NFR-52: Room Isolation,"Phase 1 (SRS v1.2) | Requirement ID: NFR-52
+Attribution: Verified via Git branch NFR-52-Room-Isolation
+
+Specification & Acceptance Criteria:
+A crash or resource spike in one room must not affect other rooms. Each room's Yjs document and WebSocket client set must be independently managed.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Hamza Tanveer,phase-1,class-intangible,req-NFR,2026-10-07 11:02,2026-10-11 17:02,2026-10-08,2026-10-11
+126,6,Story,NFR-53: Horizontal Scaling Readiness,"Phase 1 (SRS v1.2) | Requirement ID: NFR-53
+Attribution: Verified via Git branch feat/NFR-53-horizontal-scaling-readiness
+
+Specification & Acceptance Criteria:
+The WebSocket relay and signalling server must be designed to support a Redis pub/sub adapter (e.g., `socket.io-redis`) for scaling across multiple Node.js instances in the future. The architecture must not assume single-process state for message routing.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Hamza Tanveer,phase-1,class-intangible,req-NFR,2026-10-09 02:19,2026-10-12 18:19,2026-10-10,2026-10-12
+127,6,Story,NFR-54: Browser Support,"Phase 1 (SRS v1.2) | Requirement ID: NFR-54
+Attribution: Verified via Git branch feat/NFR-54-browser-support
+
+Specification & Acceptance Criteria:
+Full functionality (editor, collaboration, voice) must work on the latest stable versions of Chrome, Firefox, and Edge on Windows, macOS, and Linux.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Hamza Tanveer,phase-1,class-intangible,req-NFR,2026-10-09 14:36,2026-10-12 10:36,2026-10-10,2026-10-12
+128,6,Story,NFR-55: Minimum Screen Resolution,"Phase 1 (SRS v1.2) | Requirement ID: NFR-55
+Attribution: Verified via Git branch feat/NFR-55-minimum-screen-resolution
+
+Specification & Acceptance Criteria:
+The UI must be fully usable at 1280×720px minimum. Panel layout must not break or overflow at this resolution.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[x] Implementation complete on isolated feature branch (main)
+[x] Linked NFR & automated verification tests passing
+[x] Peer code review approved & merged cleanly to main",,"Phase 1: Infrastructure, Scaling & Security",High,Done,Maaz Ahmed,phase-1,class-intangible,req-NFR,2026-10-08 11:53,2026-10-12 11:53,2026-10-10,2026-10-12
+129,7,Story,SDR-01: Control Plane vs. Data Plane Split & RS256 Ticket Auth,"Phase 2 (SRS v2.0) | Requirement ID: SDR-01
+Attribution: Verified via Git branch feat/SDR-01-shared-nothing-backend
+
+Specification & Acceptance Criteria:
+**Description:** Decouple user authentication and workspace metadata from the realtime WebSocket cluster. The stateless REST API handles login, permissions, and Mongo queries, issuing a short-lived signed RS256 JWT ticket {roomId, userId, exp}. Realtime pods only verify the signature locally using the public key with zero database calls on connection.
+**Acceptance Criteria:**
+- REST API issues signed RS256 WebSocket ticket with <= 60s TTL.
+- Realtime pods validate ticket locally without executing any MongoDB or Redis read on connect.
+- A simulated reconnect storm of 10,000 clients generates 0 database read queries against MongoDB.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-expedite
+
+Definition of Done (DoD):
+[ ] Implementation complete on isolated feature branch (feat/SDR-01-shared-nothing-backend)
+[ ] Linked NFR & automated verification tests passing
+[ ] Peer code review approved & merged cleanly to main",,Phase 2: Distributed Scale (100k Architecture),Highest,Review/Staging,Hamza Tanveer,phase-2,class-expedite,req-SDR,2026-10-13 10:00,,2026-11-12,2026-11-27
+130,129,Sub-task,SDR-01 [Sub-task 1]: Implement POST /api/workspaces/:id/ticket issuing 60s RS256 WS ticket,"Decomposed Scrumban execution task for SDR-01: Control Plane vs. Data Plane Split & RS256 Ticket Auth.
+Parent Requirement: SDR-01
+Branch: feat/SDR-01-shared-nothing-backend",,,Highest,Done,Hamza Tanveer,phase-2,class-expedite,subtask,2026-10-13 10:00,2026-11-12 17:15,2026-11-12,2026-11-27
+131,129,Sub-task,SDR-01 [Sub-task 2]: Refactor WebSocket handshake to verify RS256 public key with 0 DB queries,"Decomposed Scrumban execution task for SDR-01: Control Plane vs. Data Plane Split & RS256 Ticket Auth.
+Parent Requirement: SDR-01
+Branch: feat/SDR-01-shared-nothing-backend",,,Highest,Done,Hamza Tanveer,phase-2,class-expedite,subtask,2026-10-13 10:00,2026-11-12 17:25,2026-11-12,2026-11-27
+132,129,Sub-task,"SDR-01 [Sub-task 3]: Run 10,000-client reconnect storm stress test confirming 0 MongoDB reads","Decomposed Scrumban execution task for SDR-01: Control Plane vs. Data Plane Split & RS256 Ticket Auth.
+Parent Requirement: SDR-01
+Branch: feat/SDR-01-shared-nothing-backend",,,Highest,Review/Staging,Omer Siddiqui,phase-2,class-expedite,subtask,2026-10-13 10:00,,2026-11-12,2026-11-27
+133,7,Story,SDR-02: Envoy Fleet Ring-Hashing & Off-Hot-Path Redis Sharding,"Phase 2 (SRS v2.0) | Requirement ID: SDR-02
+Attribution: Phase 2 active pull assignment (aligned with module ownership)
+
+Specification & Acceptance Criteria:
+**Description:** Deploy an Envoy proxy fleet configured with consistent ring-hashing on the roomId query parameter so all users in a given workspace land on the same realtime pod. The owning pod maintains the live Yjs document in memory. Redis Pub/Sub is removed from the hot path and reserved strictly for user presence, cross-pod stragglers, and dynamic scaling room remaps.
+**Acceptance Criteria:**
+- Envoy consistently routes identical roomId connections to the exact same pod replica.
+- Keystroke synchronization within a room executes entirely in pod memory without publishing to Redis.
+- Redis Pub/Sub traffic is reduced by >85% compared to broadcast-all topologies.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-expedite
+
+Definition of Done (DoD):
+[ ] Implementation complete on isolated feature branch (feat/SDR-02-envoy-ring-hash)
+[ ] Linked NFR & automated verification tests passing
+[ ] Peer code review approved & merged cleanly to main",,Phase 2: Distributed Scale (100k Architecture),Highest,In Progress,Omer Siddiqui,phase-2,class-expedite,req-SDR,2026-10-13 10:30,,2026-11-19,2026-12-02
+134,133,Sub-task,SDR-02 [Sub-task 1]: Author envoy.yaml RING_HASH routing on ?roomId= query parameter,"Decomposed Scrumban execution task for SDR-02: Envoy Fleet Ring-Hashing & Off-Hot-Path Redis Sharding.
+Parent Requirement: SDR-02
+Branch: feat/SDR-02-envoy-ring-hash",,,Highest,Done,Omer Siddiqui,phase-2,class-expedite,subtask,2026-10-13 10:30,2026-11-19 17:15,2026-11-19,2026-12-02
+135,133,Sub-task,SDR-02 [Sub-task 2]: Segregate Redis Pub/Sub off typing hot-path to presence & migration only,"Decomposed Scrumban execution task for SDR-02: Envoy Fleet Ring-Hashing & Off-Hot-Path Redis Sharding.
+Parent Requirement: SDR-02
+Branch: feat/SDR-02-envoy-ring-hash",,,Highest,In Progress,Omer Siddiqui,phase-2,class-expedite,subtask,2026-10-13 10:30,,2026-11-19,2026-12-02
+136,133,Sub-task,SDR-02 [Sub-task 3]: Benchmark >85% Redis traffic reduction across 3-pod Docker testbed,"Decomposed Scrumban execution task for SDR-02: Envoy Fleet Ring-Hashing & Off-Hot-Path Redis Sharding.
+Parent Requirement: SDR-02
+Branch: feat/SDR-02-envoy-ring-hash",,,Highest,Ready,Omer Siddiqui,phase-2,class-expedite,subtask,2026-10-13 10:30,,2026-11-19,2026-12-02
+137,7,Story,SDR-03: Dual-Profile Deployment Engine (Hetzner Compose vs. AWS EKS),"Phase 2 (SRS v2.0) | Requirement ID: SDR-03
+Attribution: Phase 2 active pull assignment (aligned with module ownership)
+
+Specification & Acceptance Criteria:
+**Description:** Maintain a single containerized codebase capable of launching under two distinct profiles: (1) Demo Profile: Single-box Docker Compose setup for cost-effective FYP presentation on Hetzner/local; (2) Benchmark Profile: Multi-pod cluster on AWS EKS with Spot nodes, NLB, and Envoy for high-concurrency 100k validation.
+**Acceptance Criteria:**
+- Profile A: `docker-compose.demo.yml` starts the full IDE stack on a single Linux host using < 4GB RAM.
+- Profile B: Helm/Kustomize manifests provision EKS cluster with HPA, NLB, and spot worker groups.
+- Exactly zero code changes required in the application layer between Demo and Benchmark profiles.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[ ] Implementation complete on isolated feature branch (feat/SDR-03-dual-profile-deploy)
+[ ] Linked NFR & automated verification tests passing
+[ ] Peer code review approved & merged cleanly to main",,Phase 2: Distributed Scale (100k Architecture),Highest,In Progress,Maaz Ahmed,phase-2,class-standard,req-SDR,2026-10-13 11:00,,2026-11-20,2026-12-04
+138,137,Sub-task,SDR-03 [Sub-task 1]: Build single-box docker-compose.demo.yml (<4GB RAM footprint),"Decomposed Scrumban execution task for SDR-03: Dual-Profile Deployment Engine (Hetzner Compose vs. AWS EKS).
+Parent Requirement: SDR-03
+Branch: feat/SDR-03-dual-profile-deploy",,,Highest,Done,Maaz Ahmed,phase-2,class-standard,subtask,2026-10-13 11:00,2026-11-20 17:15,2026-11-20,2026-12-04
+139,137,Sub-task,SDR-03 [Sub-task 2]: Create AWS EKS Helm charts with dual HPA (CPU + WS connections),"Decomposed Scrumban execution task for SDR-03: Dual-Profile Deployment Engine (Hetzner Compose vs. AWS EKS).
+Parent Requirement: SDR-03
+Branch: feat/SDR-03-dual-profile-deploy",,,Highest,In Progress,Maaz Ahmed,phase-2,class-standard,subtask,2026-10-13 11:00,,2026-11-20,2026-12-04
+140,137,Sub-task,SDR-03 [Sub-task 3]: Validate zero application code diff between Demo and Benchmark profiles,"Decomposed Scrumban execution task for SDR-03: Dual-Profile Deployment Engine (Hetzner Compose vs. AWS EKS).
+Parent Requirement: SDR-03
+Branch: feat/SDR-03-dual-profile-deploy",,,Highest,Ready,Maaz Ahmed,phase-2,class-standard,subtask,2026-10-13 11:00,,2026-11-20,2026-12-04
+141,7,Story,SDR-04: NLB L4 Ingress & Envoy Connection Rate Limiting,"Phase 2 (SRS v2.0) | Requirement ID: SDR-04
+Attribution: Phase 2 active pull assignment (aligned with module ownership)
+
+Specification & Acceptance Criteria:
+**Description:** Configure AWS Network Load Balancer (NLB) at Layer 4 routing into an Envoy proxy fleet. Envoy offloads TLS, handles HTTP/1.1 WebSocket upgrades, terminates TCP, and enforces connection rate limiting to protect realtime pods from thundering-herd reconnect spikes.
+**Acceptance Criteria:**
+- NLB transparently passes persistent WSS traffic to Envoy across all availability zones.
+- Envoy connection rate limiter drops or queues connection attempts exceeding 1,000 conns/sec per pod.
+- Idle connection timeout tuned to > 300 seconds to eliminate spurious drops.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[ ] Implementation complete on isolated feature branch (planned/SDR-04-nlb-envoy-ratelimit)
+[ ] Linked NFR & automated verification tests passing
+[ ] Peer code review approved & merged cleanly to main",,Phase 2: Distributed Scale (100k Architecture),High,Ready,Maaz Ahmed,phase-2,class-standard,req-SDR,2026-10-13 11:30,,2026-12-03,2026-12-12
+142,141,Sub-task,SDR-04 [Sub-task 1]: Configure AWS NLB Layer-4 TCP pass-through across Availability Zones,"Decomposed Scrumban execution task for SDR-04: NLB L4 Ingress & Envoy Connection Rate Limiting.
+Parent Requirement: SDR-04
+Branch: planned/SDR-04-nlb-envoy-ratelimit",,,High,Ready,Maaz Ahmed,phase-2,class-standard,subtask,2026-10-13 11:30,,2026-12-03,2026-12-12
+143,141,Sub-task,"SDR-04 [Sub-task 2]: Enable Envoy TLS 1.3 offloading & 1,000 conn/s token-bucket rate limiter","Decomposed Scrumban execution task for SDR-04: NLB L4 Ingress & Envoy Connection Rate Limiting.
+Parent Requirement: SDR-04
+Branch: planned/SDR-04-nlb-envoy-ratelimit",,,High,Ready,Maaz Ahmed,phase-2,class-standard,subtask,2026-10-13 11:30,,2026-12-03,2026-12-12
+144,141,Sub-task,SDR-04 [Sub-task 3]: Tune 300s WebSocket idle timeout and 30s TCP keepalive probes,"Decomposed Scrumban execution task for SDR-04: NLB L4 Ingress & Envoy Connection Rate Limiting.
+Parent Requirement: SDR-04
+Branch: planned/SDR-04-nlb-envoy-ratelimit",,,High,Ready,Maaz Ahmed,phase-2,class-standard,subtask,2026-10-13 11:30,,2026-12-03,2026-12-12
+145,8,Story,SDR-05: Off-Hot-Path Containerized Workspace & Sandboxed Execution,"Phase 2 (SRS v2.0) | Requirement ID: SDR-05
+Attribution: Phase 2 active pull assignment (aligned with module ownership)
+
+Specification & Acceptance Criteria:
+**Description:** Isolate all heavy terminal processes and code executions completely off the realtime synchronization hot path. Execute user code via an asynchronous queue connected to sandboxed execution runners (Judge0 / isolated Docker containers) with strict CPU/memory limits.
+**Acceptance Criteria:**
+- Long-running or CPU-intensive code execution causes zero jitter or event loop delay on real-time typing.
+- Execution runner container kills processes exceeding 1 vCPU or 512MB RAM after 10 seconds.
+- Results return asynchronously over WebSocket without blocking the document thread.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[ ] Implementation complete on isolated feature branch (planned/SDR-05-bullmq-sandbox)
+[ ] Linked NFR & automated verification tests passing
+[ ] Peer code review approved & merged cleanly to main",,Phase 2: Cloud IDE & Container Sandbox,Highest,Ready,Omer Siddiqui,phase-2,class-standard,req-SDR,2026-10-13 12:00,,2026-12-05,2026-12-16
+146,145,Sub-task,SDR-05 [Sub-task 1]: Configure BullMQ code-execution-jobs queue with retries & dead-letter queue,"Decomposed Scrumban execution task for SDR-05: Off-Hot-Path Containerized Workspace & Sandboxed Execution.
+Parent Requirement: SDR-05
+Branch: planned/SDR-05-bullmq-sandbox",,,Highest,Ready,Omer Siddiqui,phase-2,class-standard,subtask,2026-10-13 12:00,,2026-12-05,2026-12-16
+147,145,Sub-task,"SDR-05 [Sub-task 2]: Enforce cgroups v2 runner quotas (1 vCPU, 512MB RAM, 128 PIDs, no egress)","Decomposed Scrumban execution task for SDR-05: Off-Hot-Path Containerized Workspace & Sandboxed Execution.
+Parent Requirement: SDR-05
+Branch: planned/SDR-05-bullmq-sandbox",,,Highest,Ready,Omer Siddiqui,phase-2,class-standard,subtask,2026-10-13 12:00,,2026-12-05,2026-12-16
+148,145,Sub-task,SDR-05 [Sub-task 3]: Stream async execution output over WebSocket without blocking Yjs event loop,"Decomposed Scrumban execution task for SDR-05: Off-Hot-Path Containerized Workspace & Sandboxed Execution.
+Parent Requirement: SDR-05
+Branch: planned/SDR-05-bullmq-sandbox",,,Highest,Ready,Omer Siddiqui,phase-2,class-standard,subtask,2026-10-13 12:00,,2026-12-05,2026-12-16
+149,8,Story,FR-58: GitHub OAuth & Repository Cloning,"Phase 2 (SRS v2.0) | Requirement ID: FR-58
+Attribution: Phase 2 active pull assignment (aligned with module ownership)
+
+Specification & Acceptance Criteria:
+**Description:** Full GitHub integration enabling users to authenticate, browse repositories, and clone code into their persistent workspace container.
+**Acceptance Criteria:**
+- Authenticate via GitHub OAuth and securely store encrypted repository access tokens.
+- Select and clone public or private repositories into the workspace filesystem in under 5 seconds.
+- Workspace filesystem updates propagate instantly to the browser file explorer.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[ ] Implementation complete on isolated feature branch (planned/FR-58-github-oauth-clone)
+[ ] Linked NFR & automated verification tests passing
+[ ] Peer code review approved & merged cleanly to main",,Phase 2: Cloud IDE & Container Sandbox,High,Ready,Omer Siddiqui,phase-2,class-standard,req-FR,2026-10-13 12:30,,2026-12-08,2026-12-18
+150,149,Sub-task,FR-58 [Sub-task 1]: Implement GitHub OAuth 2.0 flow with AES-256-GCM encrypted token storage,"Decomposed Scrumban execution task for FR-58: GitHub OAuth & Repository Cloning.
+Parent Requirement: FR-58
+Branch: planned/FR-58-github-oauth-clone",,,High,Ready,Omer Siddiqui,phase-2,class-standard,subtask,2026-10-13 12:30,,2026-12-08,2026-12-18
+151,149,Sub-task,FR-58 [Sub-task 2]: Build paginated GitHub Repository Explorer modal in React frontend,"Decomposed Scrumban execution task for FR-58: GitHub OAuth & Repository Cloning.
+Parent Requirement: FR-58
+Branch: planned/FR-58-github-oauth-clone",,,High,Ready,Omer Siddiqui,phase-2,class-standard,subtask,2026-10-13 12:30,,2026-12-08,2026-12-18
+152,149,Sub-task,FR-58 [Sub-task 3]: Stream shallow git clone progress & auto-sync workspace file tree,"Decomposed Scrumban execution task for FR-58: GitHub OAuth & Repository Cloning.
+Parent Requirement: FR-58
+Branch: planned/FR-58-github-oauth-clone",,,High,Ready,Omer Siddiqui,phase-2,class-standard,subtask,2026-10-13 12:30,,2026-12-08,2026-12-18
+153,8,Story,FR-59: Persistent Interactive Web Terminal (xterm.js + PTY),"Phase 2 (SRS v2.0) | Requirement ID: FR-59
+Attribution: Phase 2 active pull assignment (aligned with module ownership)
+
+Specification & Acceptance Criteria:
+**Description:** Integrate an interactive Linux bash terminal into the IDE workspace powered by xterm.js on the client and node-pty on the backend container.
+**Acceptance Criteria:**
+- Browser terminal connects via WebSocket to a dedicated PTY process inside the workspace container.
+- Full support for interactive shell commands (e.g., `git`, `npm install`, `htop`, `nano`).
+- Session state and command history persist across browser refreshes.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[ ] Implementation complete on isolated feature branch (planned/FR-59-xterm-pty)
+[ ] Linked NFR & automated verification tests passing
+[ ] Peer code review approved & merged cleanly to main",,Phase 2: Cloud IDE & Container Sandbox,Highest,Ready,Hamza Tanveer,phase-2,class-standard,req-FR,2026-10-13 13:00,,2026-12-10,2026-12-22
+154,153,Sub-task,FR-59 [Sub-task 1]: Spawn isolated node-pty /bin/bash sessions inside workspace containers,"Decomposed Scrumban execution task for FR-59: Persistent Interactive Web Terminal (xterm.js + PTY).
+Parent Requirement: FR-59
+Branch: planned/FR-59-xterm-pty",,,Highest,Ready,Hamza Tanveer,phase-2,class-standard,subtask,2026-10-13 13:00,,2026-12-10,2026-12-22
+155,153,Sub-task,FR-59 [Sub-task 2]: Connect xterm.js terminal UI over bi-directional WebSocket with resize events,"Decomposed Scrumban execution task for FR-59: Persistent Interactive Web Terminal (xterm.js + PTY).
+Parent Requirement: FR-59
+Branch: planned/FR-59-xterm-pty",,,Highest,Ready,Hamza Tanveer,phase-2,class-standard,subtask,2026-10-13 13:00,,2026-12-10,2026-12-22
+156,153,Sub-task,FR-59 [Sub-task 3]: Add 50KB circular replay buffer to preserve shell output across refreshes,"Decomposed Scrumban execution task for FR-59: Persistent Interactive Web Terminal (xterm.js + PTY).
+Parent Requirement: FR-59
+Branch: planned/FR-59-xterm-pty",,,Highest,Ready,Hamza Tanveer,phase-2,class-standard,subtask,2026-10-13 13:00,,2026-12-10,2026-12-22
+157,9,Story,FR-60: Language Server Protocol (LSP) & Code Intelligence,"Phase 2 (SRS v2.0) | Requirement ID: FR-60
+Attribution: Balanced Scrumban backlog assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+**Description:** Integrate LSP microservice for Monaco Editor to provide production-grade code intelligence (TypeScript, Python, C++).
+**Acceptance Criteria:**
+- Hovering over functions/classes displays accurate type signatures and docstrings.
+- 'Go to Definition' and 'Find References' resolve across multiple project files.
+- Real-time diagnostics display syntax and linting errors with squiggly underlines.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[ ] Implementation complete on isolated feature branch (main)
+[ ] Linked NFR & automated verification tests passing
+[ ] Peer code review approved & merged cleanly to main",,Phase 2: Code Intelligence & Visual Git,High,Backlog,Hamza Tanveer,phase-2,class-standard,req-FR,2026-10-13 10:15,,2026-12-15,2026-12-22
+158,9,Story,FR-61: Visual Source Control (Git UI),"Phase 2 (SRS v2.0) | Requirement ID: FR-61
+Attribution: Balanced Scrumban backlog assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+**Description:** Interactive Git interface in the IDE sidebar allowing developers to stage, commit, diff, and push code without leaving the editor.
+**Acceptance Criteria:**
+- Git status watcher detects modified, added, and deleted files in real time.
+- Clicking a modified file opens a Monaco side-by-side visual diff view.
+- Staging, committing with custom messages, and pushing to remote branches execute reliably.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[ ] Implementation complete on isolated feature branch (main)
+[ ] Linked NFR & automated verification tests passing
+[ ] Peer code review approved & merged cleanly to main",,Phase 2: Code Intelligence & Visual Git,Medium,Backlog,Maaz Ahmed,phase-2,class-standard,req-FR,2026-10-13 11:15,,2026-12-19,2026-12-26
+159,9,Story,FR-62: Live Port Forwarding & Web Preview,"Phase 2 (SRS v2.0) | Requirement ID: FR-62
+Attribution: Balanced Scrumban backlog assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+**Description:** Reverse proxy system allowing web applications started inside the workspace container (e.g., `npm run dev` on port 3000) to be previewed directly in the browser.
+**Acceptance Criteria:**
+- Backend detects listening TCP ports inside the workspace container.
+- Generates a unique, authenticated preview URL routing to the internal port.
+- Preview iframe supports hot-reloading and web socket connections.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-standard
+
+Definition of Done (DoD):
+[ ] Implementation complete on isolated feature branch (main)
+[ ] Linked NFR & automated verification tests passing
+[ ] Peer code review approved & merged cleanly to main",,Phase 2: Code Intelligence & Visual Git,Medium,Backlog,Hamza Tanveer,phase-2,class-standard,req-FR,2026-10-13 12:15,,2026-12-23,2026-12-30
+160,10,Story,NFR-56: Virtualized & Lazy-Loaded File Tree,"Phase 2 (SRS v2.0) | Requirement ID: NFR-56
+Attribution: Balanced Scrumban backlog assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+**Description:** Efficient filesystem browsing architecture capable of handling repositories with > 50,000 files without memory or network bottlenecks.
+**Acceptance Criteria:**
+- Directory nodes fetch children lazily upon expansion in under 50ms.
+- Client tree view virtualized via `react-window`, keeping total DOM nodes under 100 regardless of repo size.
+- Memory consumption in browser stays under 60MB when browsing Linux kernel or Node monorepo.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[ ] Implementation complete on isolated feature branch (main)
+[ ] Linked NFR & automated verification tests passing
+[ ] Peer code review approved & merged cleanly to main",,Phase 2: C100K Kernel Tuning & Observability,High,Backlog,Maaz Ahmed,phase-2,class-intangible,req-NFR,2026-10-14 13:15,,2026-12-27,2027-01-03
+161,10,Story,NFR-58: Native Binary Yjs Protocol & Priority Backpressure,"Phase 2 (SRS v2.0) | Requirement ID: NFR-58
+Attribution: Balanced Scrumban backlog assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+**Description:** Eliminate JSON serialization and CPU-burning zlib perMessageDeflate compression by using native binary Yjs CRDT update formats. Implement traffic priority queues: document edits are never dropped; cursor presence updates are throttled to 10-15 Hz and dropped for slow sockets.
+**Acceptance Criteria:**
+- Realtime messages serialized strictly as Uint8Array binary buffers over WebSockets.
+- Cursor broadcast frequency capped at 15Hz per active collaborator.
+- Slow client sockets with bufferedAmount > 64KB have transient presence dropped without affecting doc sync.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[ ] Implementation complete on isolated feature branch (main)
+[ ] Linked NFR & automated verification tests passing
+[ ] Peer code review approved & merged cleanly to main",,Phase 2: C100K Kernel Tuning & Observability,Highest,Backlog,Omer Siddiqui,phase-2,class-intangible,req-NFR,2026-10-14 14:15,,2026-12-31,2027-01-07
+162,10,Story,NFR-59: Two-Tier Sync State & Debounced Snapshot Flusher,"Phase 2 (SRS v2.0) | Requirement ID: NFR-59
+Attribution: Balanced Scrumban backlog assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+**Description:** Two-tier state management: hot Yjs document lives in RAM on the owning pod; durable state is maintained via an append-only update buffer flushed to MongoDB Atlas in batches every 10 seconds and compacted into periodic snapshots.
+**Acceptance Criteria:**
+- Document changes in RAM flush to MongoDB in background batches every 10 seconds.
+- Joining an active room loads the latest compact snapshot + uncompacted buffer in < 100ms.
+- Realtime pod `SIGTERM` or last-user-leave triggers synchronous flush to MongoDB before resource release.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[ ] Implementation complete on isolated feature branch (main)
+[ ] Linked NFR & automated verification tests passing
+[ ] Peer code review approved & merged cleanly to main",,Phase 2: C100K Kernel Tuning & Observability,Highest,Backlog,Hamza Tanveer,phase-2,class-intangible,req-NFR,2026-10-14 15:15,,2027-01-04,2027-01-11
+163,10,Story,NFR-60: Linux Kernel C100K Tuning & Container Quotas,"Phase 2 (SRS v2.0) | Requirement ID: NFR-60
+Attribution: Balanced Scrumban backlog assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+**Description:** Configure host kernel parameters and container cgroups to overcome OS connection exhaustion (C100K barrier) across all EKS nodes and load runners.
+**Acceptance Criteria:**
+- Worker node launch templates configure `fs.file-max >= 2097152` and `ulimit -n 1048576`.
+- Kernel TCP queue parameters tuned: `somaxconn = 65535` and `tcp_max_syn_backlog = 65535`.
+- Realtime pod memory cgroups enforce 1 GiB limit with graceful alerts prior to OOM invocation.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[ ] Implementation complete on isolated feature branch (main)
+[ ] Linked NFR & automated verification tests passing
+[ ] Peer code review approved & merged cleanly to main",,Phase 2: C100K Kernel Tuning & Observability,Highest,Backlog,Maaz Ahmed,phase-2,class-intangible,req-NFR,2026-10-15 10:15,,2027-01-08,2027-01-15
+164,10,Story,NFR-61: Reconnect Storm Resiliency & State-Vector Resynchronization,"Phase 2 (SRS v2.0) | Requirement ID: NFR-61
+Attribution: Balanced Scrumban backlog assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+**Description:** Robust client-side reconnection protocol capable of handling massive network blips and pod failover without server overload or data loss.
+**Acceptance Criteria:**
+- Client reconnect implements exponential backoff with full jitter (base 1s, max 30s).
+- On reconnection, client exchanges Yjs state vector (`syncStep1`), receiving only missing delta updates.
+- Pod shutdown (`preStop`) triggers proactive client reconnect notice to spread out connection migration.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[ ] Implementation complete on isolated feature branch (main)
+[ ] Linked NFR & automated verification tests passing
+[ ] Peer code review approved & merged cleanly to main",,Phase 2: C100K Kernel Tuning & Observability,Highest,Backlog,Omer Siddiqui,phase-2,class-intangible,req-NFR,2026-10-15 11:15,,2027-01-12,2027-01-19
+165,10,Story,NFR-62: Distributed 100k Load Generator & Observability Pipeline,"Phase 2 (SRS v2.0) | Requirement ID: NFR-62
+Attribution: Balanced Scrumban backlog assignment (least-loaded developer)
+
+Specification & Acceptance Criteria:
+**Description:** Distributed benchmarking suite utilizing distributed k6 or Locust runners deployed across 10-12 AWS Spot instances to generate 100,000 concurrent stateful connections. Telemetry scraped by Prometheus and visualized on Grafana.
+**Acceptance Criteria:**
+- Distributed load generator sustains 100,000 concurrent active WebSocket connections for 30 minutes.
+- Real-time Prometheus metrics track P50, P95, and P99 sync latency (P99 target < 50ms).
+- Grafana dashboard captures active connections, event loop lag, Redis operations/sec, and pod CPU/RAM.
+
+Definition of Ready (DoR):
+[x] Requirement & acceptance criteria specified in SRS
+[x] Right-sized for continuous Scrumban pull (<= 3 days cycle time)
+[x] Class of Service assigned: class-intangible
+
+Definition of Done (DoD):
+[ ] Implementation complete on isolated feature branch (main)
+[ ] Linked NFR & automated verification tests passing
+[ ] Peer code review approved & merged cleanly to main",,Phase 2: C100K Kernel Tuning & Observability,Highest,Backlog,Hamza Tanveer,phase-2,class-intangible,req-NFR,2026-10-15 12:15,,2027-01-16,2027-01-23

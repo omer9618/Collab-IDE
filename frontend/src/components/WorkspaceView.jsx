@@ -3,6 +3,7 @@ import Editor from '@monaco-editor/react';
 import * as Y from 'yjs';
 import { useVoiceRoom } from '../hooks/useVoiceRoom';
 import VoiceDeviceMenu from './VoiceDeviceMenu';
+import CollideLogo from './CollideLogo';
 import { WebsocketProvider } from 'y-websocket';
 import { io } from 'socket.io-client';
 import { VscNewFile, VscNewFolder, VscRefresh, VscCollapseAll, VscDesktopDownload, VscWarning, VscAdd, VscChevronDown, VscSplitHorizontal, VscTrash, VscEllipsis, VscChromeMaximize, VscClose } from 'react-icons/vsc';
@@ -20,6 +21,9 @@ import {
   openRoom,
   deleteRoom,
   updateProfile,
+  forceRoomSnapshot,
+  getRoomSnapshots,
+  restoreRoomSnapshot,
 } from '../services/api';
 import {
   MONOSPACE_FONT_STACK,
@@ -59,6 +63,9 @@ import {
   PanelLeft,
   PanelBottom,
   PanelRight,
+  Sun,
+  Moon,
+  ArrowUp,
 } from 'lucide-react';
 
 // WhatsApp strategy color palette for distinguishable user colors in group chat (contrasty in dark mode)
@@ -298,6 +305,12 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
   const [room, setRoom] = useState(null);
   const [joinedRooms, setJoinedRooms] = useState([]);
   const [showRoomDropdown, setShowRoomDropdown] = useState(false);
+  
+  // FR-38: Snapshots
+  const [leftPanelTab, setLeftPanelTab] = useState('explorer');
+  const [snapshots, setSnapshots] = useState([]);
+  const [isSnapshotsLoading, setIsSnapshotsLoading] = useState(false);
+  const [restoreSnapshotId, setRestoreSnapshotId] = useState(null);
 
   useEffect(() => {
     getRooms().then(rooms => setJoinedRooms(rooms)).catch(console.error);
@@ -675,7 +688,7 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
       }
     });
 
-    const handleConnectionClose = ([event]) => {
+    const handleConnectionClose = (event, ws) => {
       if (event && (event.code === 1008 || (typeof event.reason === 'string' && (event.reason.includes('capacity') || event.reason.includes('limit'))))) {
         console.warn('[WS] Connection closed due to room capacity:', event.reason);
         providerInstance.shouldConnect = false;
@@ -768,6 +781,57 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
     };
   }, []);
 
+  // Register bespoke Collide 2.0 Event Horizon & Mineral Studio Monaco themes
+  const handleEditorBeforeMount = (monaco) => {
+    monaco.editor.defineTheme('collide-dark', {
+      base: 'vs-dark',
+      inherit: true,
+      rules: [
+        { token: 'comment', foreground: '677294', fontStyle: 'italic' },
+        { token: 'keyword', foreground: 'A78BFA' },
+        { token: 'string', foreground: '38BDF8' },
+        { token: 'number', foreground: 'E6FF55' },
+        { token: 'type', foreground: '7DD3FC' },
+        { token: 'function', foreground: 'C4B5FD' },
+      ],
+      colors: {
+        'editor.background': '#06070d',
+        'editor.foreground': '#f1f4ff',
+        'editorLineNumber.foreground': '#47506d',
+        'editorLineNumber.activeForeground': '#a6b0ce',
+        'editor.lineHighlightBackground': '#0f1221',
+        'editor.selectionBackground': '#282254',
+        'editor.inactiveSelectionBackground': '#1a1838',
+        'editorCursor.foreground': '#e6ff55',
+        'editorIndentGuide.background': '#171b2d',
+        'editorIndentGuide.activeBackground': '#2d3454',
+        'editorGutter.background': '#06070d',
+      },
+    });
+
+    monaco.editor.defineTheme('collide-light', {
+      base: 'vs',
+      inherit: true,
+      rules: [
+        { token: 'comment', foreground: '6C7486', fontStyle: 'italic' },
+        { token: 'keyword', foreground: '4F46E5' },
+        { token: 'string', foreground: '0284C7' },
+        { token: 'number', foreground: 'B45309' },
+        { token: 'type', foreground: '0369A1' },
+      ],
+      colors: {
+        'editor.background': '#f8f9fb',
+        'editor.foreground': '#14161d',
+        'editorLineNumber.foreground': '#949cad',
+        'editorLineNumber.activeForeground': '#14161d',
+        'editor.lineHighlightBackground': '#eef0f5',
+        'editor.selectionBackground': '#dbe2fb',
+        'editorCursor.foreground': '#4f46e5',
+        'editorGutter.background': '#f8f9fb',
+      },
+    });
+  };
+
   // Monaco Editor Binding
   const handleEditorDidMount = (editor, monaco) => {
     editorRef.current = editor;
@@ -849,7 +913,11 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
     });
 
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
-      showToast('Workspace automatically synchronized via Yjs CRDT', 'info');
+      if (window._collabIdeRole === 'Owner') {
+        handleManualSnapshot();
+      } else {
+        showToast('Workspace changes are saved automatically.', 'info');
+      }
     });
 
     // Enforce read-only behavior by intercepting keyboard events, bypassing y-monaco readOnly lock issues
@@ -1249,10 +1317,14 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
         e.preventDefault();
         handleRunCode();
       }
-      // Primary + S: Intercept browser Save Page dialog & confirm Yjs sync
+      // Primary + S: Intercept browser Save Page dialog & trigger snapshot or inform
       else if (isPrimaryMod && e.key && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        showToast('Workspace automatically synchronized via Yjs CRDT', 'info');
+        if (role === 'Owner') {
+          handleManualSnapshot();
+        } else {
+          showToast('Workspace changes are saved automatically.', 'info');
+        }
       }
       // Alt + N: New File
       else if (e.altKey && e.key && e.key.toLowerCase() === 'n') {
@@ -1610,6 +1682,58 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
     }
   };
 
+  // FR-37: Manual Snapshot Trigger
+  async function handleManualSnapshot() {
+    try {
+      showToast('Saving workspace...', 'info');
+      await forceRoomSnapshot(roomUuid);
+      showToast('Workspace saved.', 'success');
+      if (leftPanelTab === 'snapshots') loadSnapshots();
+    } catch (err) {
+      console.error(err);
+      showToast('Failed to save workspace', 'error');
+    }
+  }
+
+  const loadSnapshots = async () => {
+    setIsSnapshotsLoading(true);
+    try {
+      const data = await getRoomSnapshots(roomUuid);
+      setSnapshots(data || []);
+    } catch (err) {
+      console.error(err);
+      showToast('Failed to load snapshots', 'error');
+    } finally {
+      setIsSnapshotsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (leftPanelTab === 'snapshots' && role === 'Owner') {
+      loadSnapshots();
+    }
+  }, [leftPanelTab, role, roomUuid]);
+
+  const handleRestoreSnapshot = async () => {
+    if (!restoreSnapshotId) return;
+    try {
+      showToast('Restoring snapshot...', 'info');
+      if (provider) {
+        provider.disconnect();
+      }
+      await restoreRoomSnapshot(roomUuid, restoreSnapshotId);
+      showToast('Snapshot restored! Reloading...', 'success');
+      setTimeout(() => window.location.reload(), 1500);
+    } catch (err) {
+      console.error(err);
+      showToast('Failed to restore snapshot', 'error');
+      if (provider && !provider.shouldConnect) {
+        provider.connect();
+      }
+    } finally {
+      setRestoreSnapshotId(null);
+    }
+  };
 
   // Chat message sender
   const handleSendChat = () => {
@@ -1642,42 +1766,63 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
 
   return (
     <div className="bg-surface text-on-surface font-ui overflow-hidden h-screen flex flex-col select-none">
-      {/* Top Bar (56px) */}
-      <header className="h-top-bar-height shrink-0 bg-surface border-b border-outline-subtle flex items-center justify-between px-4 z-40">
-        <div className="flex items-center gap-1">
-          <div className="flex items-center cursor-pointer px-1" onClick={() => { leaveVoice(); onBack(); }}>
-            <span className="text-[17px] font-bold tracking-tight app-logo" style={{ color: 'var(--text-primary)' }}>collide.</span>
-          
-      </div>
-          <div className="h-4 w-px bg-outline mx-1" />
-          <div className="relative">
+      {/* Top Bar */}
+      <header className="h-[46px] shrink-0 bg-surface-panel border-b border-outline-subtle flex items-center justify-between px-3.5 z-40">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <button
+            type="button"
+            onClick={() => {
+              leaveVoice();
+              onBack();
+            }}
+            className="flex items-center px-1 text-on-surface hover:opacity-80 transition-opacity cursor-pointer shrink-0"
+            title="Back to Workspaces"
+          >
+            <CollideLogo size={16} />
+          </button>
+
+          <span className="text-outline shrink-0">/</span>
+
+          <div className="relative shrink-0">
             <button
+              type="button"
               onClick={() => setShowRoomDropdown(!showRoomDropdown)}
-              className="text-sm font-medium text-on-surface-variant hover:text-on-surface transition-colors flex items-center gap-1.5 group"
+              className="text-[13px] font-medium text-on-surface-variant hover:text-on-surface transition-colors flex items-center gap-1.5 cursor-pointer"
             >
-              {room?.name || 'Loading room...'}
-              <ChevronDown size={12} className={`transition-transform duration-200 ${showRoomDropdown ? 'rotate-180' : ''}`} />
+              <span className="max-w-[140px] truncate">{room?.name || 'Loading...'}</span>
+              <ChevronDown
+                size={12}
+                className={`transition-transform duration-150 ${showRoomDropdown ? 'rotate-180' : ''}`}
+              />
             </button>
 
             {showRoomDropdown && (
-              <div className="absolute top-full left-0 mt-2 w-56 bg-surface-panel border border-outline-subtle rounded-md shadow-lg z-50 overflow-hidden">
-                <div className="p-2 border-b border-outline-subtle flex justify-between items-center">
-                  <span className="text-[9px] font-semibold text-on-surface-muted uppercase tracking-wider">Switch Workspace</span>
+              <div className="absolute top-full left-0 mt-2 w-60 bg-surface-elevated border border-outline rounded-xl shadow-2xl z-50 overflow-hidden">
+                <div className="px-3 py-2 border-b border-outline-subtle flex justify-between items-center">
+                  <span className="text-[10px] font-semibold text-on-surface-muted uppercase tracking-wider">
+                    Switch workspace
+                  </span>
                   <button
+                    type="button"
                     onClick={(e) => {
                       e.stopPropagation();
                       setShowRoomDropdown(false);
                     }}
-                    className="p-0.5 text-on-surface-muted hover:text-on-surface hover:bg-surface-hover rounded"
+                    className="p-0.5 text-on-surface-muted hover:text-on-surface hover:bg-surface-hover rounded cursor-pointer"
                   >
                     <X size={12} />
                   </button>
                 </div>
                 <div className="max-h-60 overflow-y-auto py-1">
-                  {joinedRooms.map(r => (
+                  {joinedRooms.map((r) => (
                     <button
+                      type="button"
                       key={r.uuid}
-                      className={`w-full text-left px-3 py-1.5 text-[11.5px] font-medium hover:bg-surface-hover transition-colors ${r.uuid === roomUuid ? 'text-[#9fcaff] bg-[#1c2b41]/30' : 'text-on-surface'}`}
+                      className={`w-full text-left px-3 py-1.5 text-xs font-medium hover:bg-surface-hover transition-colors cursor-pointer ${
+                        r.uuid === roomUuid
+                          ? 'text-accent-nebula bg-surface-active'
+                          : 'text-on-surface'
+                      }`}
                       onClick={() => {
                         setShowRoomDropdown(false);
                         if (r.uuid !== roomUuid && onRoomSelect) {
@@ -1689,50 +1834,52 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
                     </button>
                   ))}
                   {joinedRooms.length === 0 && (
-                    <div className="px-3 py-2 text-[11px] text-on-surface-muted italic">No other workspaces</div>
+                    <div className="px-3 py-2 text-xs text-on-surface-muted">No other workspaces</div>
                   )}
                 </div>
-                <div className="p-2 border-t border-outline-subtle bg-black/20">
+                <div className="p-1.5 border-t border-outline-subtle">
                   <button
+                    type="button"
                     onClick={async () => {
                       const ok = await safeCopyToClipboard(window.location.href);
                       if (ok) showToast('Invite link copied!', 'success');
                       setShowRoomDropdown(false);
                     }}
-                    className="w-full text-left text-[11px] font-medium text-accent-blue hover:bg-accent-blue/10 px-2 py-1.5 rounded transition-colors flex items-center gap-1.5"
+                    className="w-full text-left text-xs font-medium text-accent-nebula hover:bg-surface-hover px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
                   >
-                    <Copy size={13} /> Copy Invite Link
+                    <Copy size={13} /> Copy invite link
                   </button>
                 </div>
               </div>
             )}
           </div>
-          
-          {/* File tabs inside Top Bar */}
-          <div className="flex items-end h-[36px] ml-3 overflow-x-auto no-scrollbar min-w-0 flex-1 bg-surface-panel">
+
+          {/* File Tabs */}
+          <div className="flex items-end h-[46px] ml-2 overflow-x-auto no-scrollbar min-w-0 flex-1">
             {openedFiles.map((fileName) => (
               <div
                 key={fileName}
-                className={`px-3 h-full text-[11px] flex items-center border-r border-outline-subtle gap-2 cursor-pointer select-none transition-colors group/tab shrink-0 ${
+                className={`px-3 h-full text-xs font-code flex items-center border-r border-outline-subtle gap-2 cursor-pointer select-none transition-colors group/tab shrink-0 ${
                   activeFile === fileName
-                    ? 'bg-surface text-on-surface border-b-2 border-b-accent-blue'
-                    : 'bg-surface-panel text-on-surface-muted hover:bg-surface-hover hover:text-on-surface border-b-2 border-b-transparent'
+                    ? 'bg-surface text-on-surface border-b-2 border-b-accent-nebula'
+                    : 'bg-transparent text-on-surface-muted hover:bg-surface-hover hover:text-on-surface border-b-2 border-b-transparent'
                 }`}
                 onClick={() => setActiveFile(fileName)}
               >
-                <div className="flex items-center gap-1.5 h-full outline-none focus:outline-none">
+                <div className="flex items-center gap-1.5 h-full">
                   <FileIcon name={fileName.split('/').pop()} />
                   <span title={fileName}>{fileName.split('/').pop()}</span>
                 </div>
                 <button
-                  className="text-on-surface-variant hover:text-on-surface hover:bg-surface-hover rounded p-0.5 ml-1 flex items-center justify-center opacity-0 group-hover/tab:opacity-100 transition-opacity"
+                  type="button"
+                  className="text-on-surface-muted hover:text-on-surface hover:bg-surface-hover rounded p-0.5 flex items-center justify-center opacity-0 group-hover/tab:opacity-100 transition-opacity cursor-pointer"
                   onClick={(e) => {
                     e.stopPropagation();
                     handleCloseFile(fileName);
                   }}
-                  title="Close Tab"
+                  title="Close tab"
                 >
-                  <X size={14} />
+                  <X size={13} />
                 </button>
               </div>
             ))}
@@ -1741,42 +1888,45 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
 
         <div className="flex items-center gap-1.5 shrink-0 ml-2">
           <button
+            type="button"
             onClick={() => handleExportFile()}
             disabled={!activeFile}
-            className={`flex items-center gap-1.5 px-3 py-1.5 border text-[9px] font-medium rounded-md transition-all shadow-sm ${
-              !activeFile ? 'opacity-50 cursor-not-allowed border-outline-subtle text-on-surface-muted bg-surface-elevated' : 'text-on-surface hover:bg-surface-hover border-outline bg-surface-elevated'
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 border text-xs font-medium rounded-lg transition-colors ${
+              !activeFile
+                ? 'opacity-45 cursor-not-allowed border-outline-subtle text-on-surface-muted bg-surface-elevated'
+                : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-hover border-outline-subtle bg-surface-elevated cursor-pointer'
             }`}
             title="Download active file"
           >
-            <Download size={12} />
-            <span>Download</span>
+            <Download size={13} />
+            <span className="hidden xl:inline">Download</span>
           </button>
+
           <button
+            type="button"
             onClick={() => setShowInviteModal(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-accent-blue bg-accent-blue/10 hover:bg-accent-blue/20 border border-accent-blue/30 text-[9px] font-medium rounded-md transition-all shadow-sm"
-            title="Share room invite link or code (NFR-45)"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 text-on-surface bg-surface-elevated hover:bg-surface-hover border border-outline-subtle text-xs font-medium rounded-lg transition-colors cursor-pointer"
+            title="Share workspace link or code"
           >
-            <Share2 size={12} />
+            <Share2 size={13} className="text-accent-nebula" />
             <span>Share</span>
           </button>
 
-          {/* FR-23: Language Selection Dropdown */}
+          {/* Language Selector */}
           <div className="relative" ref={langDropdownRef}>
             <button
+              type="button"
               onClick={() => setShowLangDropdown((prev) => !prev)}
               disabled={!activeFile}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-[10px] font-medium transition-all ${
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
                 showLangDropdown
-                  ? 'bg-accent-blue/15 border-accent-blue text-accent-blue'
-                  : 'bg-surface-elevated hover:bg-surface-hover border-outline text-on-surface'
-              } ${!activeFile ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
-              title="Select Active File Language (FR-23)"
+                  ? 'bg-surface-active border-accent-nebula text-on-surface'
+                  : 'bg-surface-elevated hover:bg-surface-hover border-outline-subtle text-on-surface-variant hover:text-on-surface'
+              } ${!activeFile ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'}`}
+              title="Select language"
             >
-              <FileCode size={13} className="text-accent-blue shrink-0" />
-              <span className="font-semibold">{currentLangConfig.name}</span>
-              <span className="text-[8.5px] px-1 rounded bg-surface-panel border border-outline/40 text-on-surface-muted">
-                {currentLangConfig.judge0Id ? `ID:${currentLangConfig.judge0Id}` : 'Web'}
-              </span>
+              <FileCode size={13} className="text-accent-cryo shrink-0" />
+              <span>{currentLangConfig.name}</span>
               <ChevronDown
                 size={12}
                 className={`transition-transform duration-150 ${showLangDropdown ? 'rotate-180' : ''}`}
@@ -1784,37 +1934,34 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
             </button>
 
             {showLangDropdown && (
-              <div className="absolute right-0 mt-1 w-56 bg-surface-panel border border-outline rounded-lg shadow-2xl py-1.5 z-50 backdrop-blur-md">
-                <div className="px-3 py-1 text-[9px] font-semibold text-on-surface-muted tracking-wider uppercase border-b border-outline/40 mb-1 flex items-center justify-between">
-                  <span>Supported Languages</span>
-                  <span className="text-[8px] text-accent-blue">Judge0 CE</span>
+              <div className="absolute right-0 mt-1.5 w-56 bg-surface-elevated border border-outline rounded-xl shadow-2xl py-1.5 z-50">
+                <div className="px-3 py-1.5 text-[10px] font-semibold text-on-surface-muted tracking-wider uppercase border-b border-outline-subtle mb-1">
+                  Runtime language
                 </div>
                 {SUPPORTED_LANGUAGES.map((lang) => {
                   const isSelected = currentLangConfig.id === lang.id;
                   return (
                     <button
+                      type="button"
                       key={lang.id}
                       onClick={() => handleSelectLanguage(lang.id)}
-                      className={`w-full px-3 py-1.5 text-left text-[11px] flex items-center justify-between transition-colors ${
+                      className={`w-full px-3 py-1.5 text-left text-xs flex items-center justify-between transition-colors cursor-pointer ${
                         isSelected
-                          ? 'bg-accent-blue/15 text-accent-blue font-semibold'
-                          : 'text-on-surface hover:bg-surface-hover'
+                          ? 'bg-surface-active text-on-surface font-medium'
+                          : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-hover'
                       }`}
                     >
                       <div className="flex items-center gap-2">
-                        <span className={`w-2 h-2 rounded-full ${isSelected ? 'bg-accent-blue' : 'bg-on-surface-muted/40'}`} />
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            isSelected ? 'bg-accent-nebula' : 'bg-on-surface-muted/40'
+                          }`}
+                        />
                         <div className="flex flex-col">
                           <span>{lang.name}</span>
-                          <span className="text-[8.5px] text-on-surface-muted">{lang.version}</span>
+                          <span className="text-[10px] text-on-surface-muted">{lang.version}</span>
                         </div>
                       </div>
-                      <span className={`text-[9px] px-1.5 py-0.5 rounded font-mono ${
-                        isSelected
-                          ? 'bg-accent-blue text-white'
-                          : 'bg-surface-elevated text-on-surface-muted border border-outline/30'
-                      }`}>
-                        {lang.judge0Id ? `ID ${lang.judge0Id}` : 'Preview'}
-                      </span>
                     </button>
                   );
                 })}
@@ -1823,19 +1970,20 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
           </div>
 
           <button
+            type="button"
             onClick={handleRunCode}
             disabled={isRunning || role === 'Viewer' || !activeFile}
-            title={`Run active code (${formatShortcut('Enter', { ctrlOrCmd: true })})`}
-            className={`flex items-center gap-1.5 px-3 py-1.5 text-white text-[9px] font-medium rounded-md transition-all shadow-sm ${
-              (isRunning || role === 'Viewer' || !activeFile)
+            title={`Run code (${formatShortcut('Enter', { ctrlOrCmd: true })})`}
+            className={`flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all whitespace-nowrap ${
+              isRunning || role === 'Viewer' || !activeFile
                 ? 'bg-surface-hover text-on-surface-muted cursor-not-allowed'
-                : 'bg-accent-blue hover:bg-accent-blue/90 shadow-accent-blue/20'
+                : 'btn-cta cursor-pointer'
             }`}
           >
             {isRunning ? (
               <>
-                <Loader2 size={12} className="animate-spin" />
-                <span>Running...</span>
+                <Loader2 size={13} className="animate-spin" />
+                <span>Running</span>
               </>
             ) : (
               <>
@@ -1844,60 +1992,76 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
               </>
             )}
           </button>
-          {/* Layout Controls */}
-          <div className="flex items-center bg-surface-base border border-outline-subtle rounded-md p-0.5 ml-1 mr-1">
+
+          {/* Layout Toggles */}
+          <div className="flex items-center bg-surface-base border border-outline-subtle rounded-lg p-0.5 ml-1">
             <button
+              type="button"
               onClick={() => setSidebarOpen(!sidebarOpen)}
-              className={`p-1 rounded flex items-center justify-center transition-colors ${sidebarOpen ? 'bg-surface-hover text-on-surface shadow-sm border border-outline-subtle/50' : 'text-on-surface-variant hover:text-on-surface border border-transparent'}`}
-              title="Toggle Primary Side Bar"
+              className={`p-1 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
+                sidebarOpen
+                  ? 'bg-surface-active text-on-surface'
+                  : 'text-on-surface-muted hover:text-on-surface'
+              }`}
+              title="Toggle Explorer"
             >
-              <PanelLeft size={15} strokeWidth={2.5} />
+              <PanelLeft size={14} />
             </button>
             <button
+              type="button"
               onClick={() => setConsoleOpen(!consoleOpen)}
-              className={`p-1 rounded flex items-center justify-center transition-colors ${consoleOpen ? 'bg-surface-hover text-on-surface shadow-sm border border-outline-subtle/50' : 'text-on-surface-variant hover:text-on-surface border border-transparent'}`}
-              title="Toggle Panel"
+              className={`p-1 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
+                consoleOpen
+                  ? 'bg-surface-active text-on-surface'
+                  : 'text-on-surface-muted hover:text-on-surface'
+              }`}
+              title="Toggle Console"
             >
-              <PanelBottom size={15} strokeWidth={2.5} />
+              <PanelBottom size={14} />
             </button>
             <button
+              type="button"
               onClick={() => setRightPanelOpen(!rightPanelOpen)}
-              className={`p-1 rounded flex items-center justify-center transition-colors ${rightPanelOpen ? 'bg-surface-hover text-on-surface shadow-sm border border-outline-subtle/50' : 'text-on-surface-variant hover:text-on-surface border border-transparent'}`}
-              title="Toggle Secondary Side Bar"
+              className={`p-1 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
+                rightPanelOpen
+                  ? 'bg-surface-active text-on-surface'
+                  : 'text-on-surface-muted hover:text-on-surface'
+              }`}
+              title="Toggle Collaboration Panel"
             >
-              <PanelRight size={15} strokeWidth={2.5} />
+              <PanelRight size={14} />
             </button>
           </div>
 
           <button
             onClick={toggleFullscreen}
             type="button"
-            className="p-1.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-hover transition-colors flex items-center justify-center"
+            className="p-1.5 rounded-lg text-on-surface-muted hover:text-on-surface hover:bg-surface-hover transition-colors flex items-center justify-center cursor-pointer"
             title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
           >
-            {isFullscreen ? (
-              <span className="material-symbols-outlined text-[18px]">fullscreen_exit</span>
-            ) : (
-              <span className="material-symbols-outlined text-[18px]">fullscreen</span>
-            )}
+            <span className="material-symbols-outlined text-[17px]">
+              {isFullscreen ? 'fullscreen_exit' : 'fullscreen'}
+            </span>
           </button>
 
           <button
             onClick={toggleTheme}
             type="button"
-            className="p-1.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-hover transition-colors flex items-center justify-center"
-            title={`Switch to ${isLight ? 'Dark' : 'Light'} Mode`}
+            className="p-1.5 rounded-lg text-on-surface-muted hover:text-on-surface hover:bg-surface-hover transition-colors flex items-center justify-center cursor-pointer"
+            title={`Switch to ${isLight ? 'Dark' : 'Light'} theme`}
           >
-            {isLight ? (
-              <span className="material-symbols-outlined text-[18px] text-amber-500">light_mode</span>
-            ) : (
-              <span className="material-symbols-outlined text-[18px]">dark_mode</span>
-            )}
+            {isLight ? <Moon size={15} /> : <Sun size={15} />}
           </button>
 
           <button
-            className="w-7 h-7 rounded-full shrink-0 bg-accent-blue flex items-center justify-center text-white text-[9px] font-bold border border-white/20"
-            style={{ backgroundColor: getUserColor(user.id || user._id, user.displayName) }}
+            type="button"
+            onClick={() => {
+              setSettingsTab('editor');
+              setShowSettingsModal(true);
+            }}
+            className="w-7 h-7 rounded-full shrink-0 flex items-center justify-center text-[11px] font-semibold border border-outline-subtle cursor-pointer"
+            style={{ backgroundColor: getUserColor(user.id || user._id, user.displayName), color: '#050608' }}
+            title={user.displayName}
           >
             {user.displayName.charAt(0).toUpperCase()}
           </button>
@@ -1907,36 +2071,70 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
       {/* Main container */}
       <div className="flex flex-1 overflow-hidden">
         {/* Activity Bar (48px) */}
-        <aside className="w-activity-bar-width h-full flex flex-col items-center py-2 bg-surface-base border-r border-outline-subtle shrink-0">
+        <aside className="w-activity-bar-width h-full flex flex-col items-center py-2.5 bg-surface-base border-r border-outline-subtle shrink-0">
           <div className="flex flex-col gap-2 w-full items-center">
             <button
-              className={`w-8 h-8 flex items-center justify-center rounded-lg transition-colors ${
-                sidebarOpen ? 'bg-[#1c2b41]/60 text-[#9fcaff]' : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-hover'
+              type="button"
+              className={`w-9 h-9 flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
+                sidebarOpen && leftPanelTab === 'explorer'
+                  ? 'bg-surface-active text-accent-nebula'
+                  : 'text-on-surface-muted hover:text-on-surface hover:bg-surface-hover'
               }`}
-              onClick={() => setSidebarOpen(!sidebarOpen)}
+              onClick={() => {
+                if (sidebarOpen && leftPanelTab === 'explorer') setSidebarOpen(false);
+                else {
+                  setSidebarOpen(true);
+                  setLeftPanelTab('explorer');
+                }
+              }}
               title="Explorer"
             >
-              <Folder size={18} strokeWidth={2.5} />
+              <Folder size={17} />
             </button>
+            {role === 'Owner' && (
+              <button
+                type="button"
+                className={`w-9 h-9 flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
+                  sidebarOpen && leftPanelTab === 'snapshots'
+                    ? 'bg-surface-active text-accent-nebula'
+                    : 'text-on-surface-muted hover:text-on-surface hover:bg-surface-hover'
+                }`}
+                onClick={() => {
+                  if (sidebarOpen && leftPanelTab === 'snapshots') setSidebarOpen(false);
+                  else {
+                    setSidebarOpen(true);
+                    setLeftPanelTab('snapshots');
+                  }
+                }}
+                title="Snapshots (Version History)"
+              >
+                <RotateCcw size={17} />
+              </button>
+            )}
           </div>
 
           <div className="mt-auto flex flex-col gap-2 w-full items-center">
-            <button 
-              className="w-8 h-8 flex items-center justify-center rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-hover transition-colors" 
+            <button
+              type="button"
+              className="w-9 h-9 flex items-center justify-center rounded-lg text-on-surface-muted hover:text-on-surface hover:bg-surface-hover transition-colors cursor-pointer"
               title="Settings"
               onClick={() => {
                 setSettingsTab('editor');
                 setShowSettingsModal(true);
               }}
             >
-              <Settings size={18} />
+              <Settings size={17} />
             </button>
             <button
-              className="w-8 h-8 flex items-center justify-center rounded-lg text-on-surface-variant hover:text-accent-red hover:bg-red-950/30 transition-colors"
-              onClick={() => { leaveVoice(); onBack(); }}
-              title="Exit Room"
+              type="button"
+              className="w-9 h-9 flex items-center justify-center rounded-lg text-on-surface-muted hover:text-accent-red hover:bg-red-500/10 transition-colors cursor-pointer"
+              onClick={() => {
+                leaveVoice();
+                onBack();
+              }}
+              title="Exit workspace"
             >
-              <LogOut size={18} />
+              <LogOut size={17} />
             </button>
           </div>
         </aside>
@@ -1944,19 +2142,21 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
         {/* Sidebar explorer panel */}
           <nav 
             style={{ width: sidebarOpen ? `${leftPanelWidth}px` : '0px' }} 
-            className={`h-full bg-[#181818] border-r border-outline-subtle flex flex-col shrink-0 select-none relative transition-all duration-300 ease-in-out overflow-hidden ${!sidebarOpen ? 'border-r-0 opacity-0' : ''}`}
+            className={`h-full bg-surface-panel border-r border-outline-subtle flex flex-col shrink-0 select-none relative transition-all duration-300 ease-in-out overflow-hidden ${!sidebarOpen ? 'border-r-0 opacity-0' : ''}`}
           >
               <div className="absolute top-0 right-0 w-[4px] h-full bg-transparent hover:bg-accent-blue cursor-col-resize transition-colors z-50 translate-x-1/2" onMouseDown={handleLeftPanelResize} />
               
-              {/* Explorer Top Header */}
-              <div className="px-5 py-2.5 flex items-center justify-between text-on-surface-muted">
-                <span className="text-[11px] text-on-surface uppercase tracking-wide">Explorer</span>
-              </div>
+              {leftPanelTab === 'explorer' && (
+                <>
+                  {/* Explorer Top Header */}
+                  <div className="px-5 py-2.5 flex items-center justify-between text-on-surface-muted">
+                    <span className="text-[11px] text-on-surface uppercase tracking-wide">Explorer</span>
+                  </div>
 
               <div className="flex-1 overflow-y-auto outline-none custom-scrollbar pb-4" tabIndex={0}>
                 {/* Workspace Root Row */}
                 <div 
-                  className="px-1 py-1 flex items-center justify-between group/root cursor-pointer hover:bg-[#2a2d2e] transition-colors"
+                  className="px-2 py-1.5 flex items-center justify-between group/root cursor-pointer hover:bg-surface-hover transition-colors"
                   onClick={() => setIsFilesTreeOpen(!isFilesTreeOpen)}
                 >
                   <div className="flex items-center gap-0.5 min-w-0 flex-1">
@@ -2025,7 +2225,7 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
                             <div key={node.path}>
                               {/* Folder Row */}
                               <div
-                                className={`flex items-center py-[1px] cursor-pointer text-on-surface-variant hover:text-on-surface hover:bg-[#2a2d2e] group/folder transition-all duration-200 animate-in zoom-in-95 fade-in ${deletingPaths.has(node.path) ? 'scale-90 opacity-0' : ''}`}
+                                className={`flex items-center py-1 cursor-pointer text-on-surface-variant hover:text-on-surface hover:bg-surface-hover group/folder transition-colors ${deletingPaths.has(node.path) ? 'scale-90 opacity-0' : ''}`}
                                 style={{ paddingLeft: `${indent}px`, paddingRight: '8px' }}
                                 onClick={() => setExpandedFolders(prev => {
                                   const s = new Set(prev);
@@ -2042,27 +2242,27 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
                                 <span className="material-symbols-outlined text-[13px] text-on-surface-muted shrink-0 mr-1.5">
                                   {isOpen ? 'folder_open' : 'folder'}
                                 </span>
-                                <span className="text-[11.5px] truncate flex-1">{node.name}</span>
+                                <span className="text-[12px] truncate flex-1">{node.name}</span>
 
                                 {/* Folder hover actions */}
                                 {role !== 'Viewer' && (
                                   <div className="flex items-center gap-0.5 opacity-0 group-hover/folder:opacity-100 transition-opacity ml-auto shrink-0">
                                     <button
-                                      className="p-0.5 hover:bg-[#3e3e42] rounded text-on-surface-muted hover:text-on-surface"
+                                      className="p-0.5 hover:bg-surface-active rounded text-on-surface-muted hover:text-on-surface cursor-pointer"
                                       onClick={(e) => { e.stopPropagation(); handleCreateFile(node.path); }}
                                       title="New File"
                                     >
                                       <VscNewFile size={14} />
                                     </button>
                                     <button
-                                      className="p-0.5 hover:bg-[#3e3e42] rounded text-on-surface-muted hover:text-on-surface"
+                                      className="p-0.5 hover:bg-surface-active rounded text-on-surface-muted hover:text-on-surface cursor-pointer"
                                       onClick={(e) => { e.stopPropagation(); handleCreateFolder(node.path); }}
                                       title="New Folder"
                                     >
                                       <VscNewFolder size={14} />
                                     </button>
                                     <button
-                                      className="p-0.5 hover:bg-red-500/20 rounded text-on-surface-muted hover:text-red-400"
+                                      className="p-0.5 hover:bg-red-500/20 rounded text-on-surface-muted hover:text-accent-red cursor-pointer"
                                       onClick={(e) => { e.stopPropagation(); handleDeleteFolder(node.path); }}
                                       title="Delete Folder"
                                     >
@@ -2075,14 +2275,14 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
                               {/* Inline folder/file creation input shown inside this folder */}
                               {isOpen && isCreatingFolder && createInsideFolder === node.path && (
                                 <div
-                                  className="flex items-center py-[1px] bg-[#2a2d2e]"
+                                  className="flex items-center py-0.5 bg-surface-hover"
                                   style={{ paddingLeft: `${indent + 28}px`, paddingRight: '8px' }}
                                 >
                                   <span className="material-symbols-outlined text-[13px] text-on-surface-muted shrink-0 mr-1.5">folder</span>
                                   <input
                                     id="new-folder-input"
                                     type="text"
-                                    className="bg-[#3c3c3c] border border-[#007acc] text-[12px] px-1 py-0.5 text-on-surface outline-none w-full"
+                                    className="bg-surface-elevated border border-accent-nebula rounded text-[12px] px-1.5 py-0.5 text-on-surface outline-none w-full"
                                     value={newFolderNameInput}
                                     onChange={(e) => setNewFolderNameInput(e.target.value)}
                                     onKeyDown={handleNewFolderKeyDown}
@@ -2093,14 +2293,14 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
                               )}
                               {isOpen && isCreatingFile && createInsideFolder === node.path && (
                                 <div
-                                  className="flex items-center py-[1px] bg-[#2a2d2e]"
+                                  className="flex items-center py-0.5 bg-surface-hover"
                                   style={{ paddingLeft: `${indent + 28}px`, paddingRight: '8px' }}
                                 >
                                   <FileIcon name={newFileNameInput || 'new'} />
                                   <input
                                     id="new-file-input"
                                     type="text"
-                                    className="bg-[#3c3c3c] border border-[#007acc] text-[12px] px-1 py-0.5 text-on-surface outline-none w-full ml-1.5"
+                                    className="bg-surface-elevated border border-accent-nebula rounded text-[12px] px-1.5 py-0.5 text-on-surface outline-none w-full ml-1.5"
                                     value={newFileNameInput}
                                     onChange={(e) => setNewFileNameInput(e.target.value)}
                                     onKeyDown={handleNewFileKeyDown}
@@ -2120,12 +2320,12 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
                         return (
                           <div
                             key={node.path}
-                            className={`flex items-center py-[1px] cursor-pointer transition-all duration-200 animate-in zoom-in-95 fade-in group/file ${
+                            className={`flex items-center py-1 cursor-pointer transition-colors group/file ${
                               activeFile === node.path
-                                ? 'bg-[#37373d] text-on-surface shadow-sm'
-                                : 'text-on-surface-variant hover:text-on-surface hover:bg-[#2a2d2e]'
+                                ? 'bg-surface-active text-on-surface font-medium border-l-2 border-accent-nebula'
+                                : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-hover border-l-2 border-transparent'
                             } ${deletingPaths.has(node.path) ? 'scale-90 opacity-0' : ''}`}
-                            style={{ paddingLeft: `${indent + 20}px`, paddingRight: '8px' }}
+                            style={{ paddingLeft: `${indent + 18}px`, paddingRight: '8px' }}
                             onClick={() => {
                               setActiveFile(node.path);
                               if (!openedFiles.includes(node.path)) {
@@ -2140,7 +2340,7 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
                               <input
                                 id="rename-file-input"
                                 type="text"
-                                className="bg-[#3c3c3c] border border-[#007acc] text-[12px] px-1 py-0.5 text-on-surface outline-none w-full ml-1.5"
+                                className="bg-surface-elevated border border-accent-nebula rounded text-[12px] px-1.5 py-0.5 text-on-surface outline-none w-full ml-1.5"
                                 value={renameInputVal}
                                 onChange={(e) => setRenameInputVal(e.target.value)}
                                 onKeyDown={(e) => handleRenameKeyDown(e, node.path)}
@@ -2149,11 +2349,11 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
                                 onClick={(e) => e.stopPropagation()}
                               />
                             ) : (
-                              <span className="text-[11.5px] truncate flex-1 ml-1.5">{node.name}</span>
+                              <span className="text-[12px] font-code truncate flex-1 ml-1.5">{node.name}</span>
                             )}
                             {role !== 'Viewer' && renamingFileName !== node.path && (
                               <button
-                                className="ml-auto shrink-0 text-on-surface-muted hover:text-on-surface opacity-0 group-hover/file:opacity-100 transition-opacity p-0.5 rounded hover:bg-[#3e3e42]"
+                                className="ml-auto shrink-0 text-on-surface-muted hover:text-on-surface opacity-0 group-hover/file:opacity-100 transition-opacity p-0.5 rounded hover:bg-surface-active cursor-pointer"
                                 onClick={(e) => { e.stopPropagation(); handleFileDoubleClick(e, node.path); }}
                                 title="File options"
                               >
@@ -2171,12 +2371,12 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
                   <div className="pt-0.5">
                     {/* Root-level inline creation inputs */}
                     {isCreatingFolder && createInsideFolder === '' && (
-                        <div className="flex items-center py-[1px] bg-[#2a2d2e]" style={{ paddingLeft: '32px', paddingRight: '8px' }}>
+                        <div className="flex items-center py-0.5 bg-surface-hover" style={{ paddingLeft: '32px', paddingRight: '8px' }}>
                           <span className="material-symbols-outlined text-[14px] text-on-surface-muted shrink-0 mr-1.5">folder</span>
                           <input
                             id="new-folder-input"
                             type="text"
-                            className="bg-[#3c3c3c] border border-[#007acc] text-[12px] px-1 py-0.5 text-on-surface outline-none w-full"
+                            className="bg-surface-elevated border border-accent-nebula rounded text-[12px] px-1.5 py-0.5 text-on-surface outline-none w-full"
                             value={newFolderNameInput}
                             onChange={(e) => setNewFolderNameInput(e.target.value)}
                             onKeyDown={handleNewFolderKeyDown}
@@ -2186,12 +2386,12 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
                         </div>
                       )}
                       {isCreatingFile && createInsideFolder === '' && (
-                        <div className="flex items-center py-[1px] bg-[#2a2d2e]" style={{ paddingLeft: '32px', paddingRight: '8px' }}>
+                        <div className="flex items-center py-0.5 bg-surface-hover" style={{ paddingLeft: '32px', paddingRight: '8px' }}>
                           <FileIcon name={newFileNameInput || 'new'} />
                           <input
                             id="new-file-input"
                             type="text"
-                            className="bg-[#3c3c3c] border border-[#007acc] text-[12px] px-1 py-0.5 text-on-surface outline-none w-full ml-1.5"
+                            className="bg-surface-elevated border border-accent-nebula rounded text-[12px] px-1.5 py-0.5 text-on-surface outline-none w-full ml-1.5"
                             value={newFileNameInput}
                             onChange={(e) => setNewFileNameInput(e.target.value)}
                             onKeyDown={handleNewFileKeyDown}
@@ -2217,61 +2417,92 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
                 <Share2 size={13} /> Share invite link
               </button>
             </div>
+            </>
+          )}
+
+          {leftPanelTab === 'snapshots' && (
+            <>
+              <div className="px-5 py-2.5 flex items-center justify-between text-on-surface-muted border-b border-outline/30">
+                <span className="text-[11px] text-on-surface uppercase tracking-wide">Snapshots</span>
+              </div>
+              <div className="flex-1 overflow-y-auto outline-none custom-scrollbar p-3 flex flex-col gap-2">
+                {isSnapshotsLoading ? (
+                  <div className="flex items-center justify-center py-4 text-on-surface-muted text-[11px]">
+                    <Loader2 className="animate-spin mr-2" size={14} /> Loading...
+                  </div>
+                ) : snapshots.length === 0 ? (
+                  <div className="text-[11px] text-on-surface-muted p-2 text-center mt-4 border border-dashed border-outline/50 rounded p-4 bg-surface-elevated/30">
+                    No snapshots available.<br/><br/>Trigger a manual save with Ctrl+S.
+                  </div>
+                ) : (
+                  [...snapshots].reverse().map(snap => (
+                    <div key={snap._id} className="bg-surface-elevated p-3 rounded flex flex-col gap-2 border border-outline/30 hover:border-accent-blue/30 transition-colors">
+                      <div className="text-[10px] text-on-surface font-semibold flex items-center gap-1.5 text-accent-blue overflow-hidden whitespace-nowrap text-ellipsis">
+                        <RotateCcw size={11} className="shrink-0" /> <span className="truncate">{new Date(snap.createdAt).toLocaleString()}</span>
+                      </div>
+                      <button
+                        onClick={() => setRestoreSnapshotId(snap._id)}
+                        className="bg-accent-blue/10 hover:bg-accent-blue/20 text-accent-blue border border-accent-blue/30 text-[10px] py-1 px-2 rounded font-medium flex items-center justify-center w-full mt-1 transition-colors shadow-sm whitespace-nowrap"
+                      >
+                        Restore Version
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </>
+          )}
           </nav>
 
         {/* Editor center workspace */}
         <main className="flex-1 flex flex-col min-w-[380px] bg-surface relative overflow-hidden">
           {showOnboardingBanner && (
-            <div className="bg-[#182334] border-b border-accent-blue/30 px-4 py-2 flex items-center justify-between text-on-surface text-[11px] gap-3 shrink-0 animate-in slide-in-from-top-2">
-              <div className="flex items-center gap-2.5 overflow-hidden">
-                <span className="material-symbols-outlined text-[18px] text-accent-blue shrink-0">rocket_launch</span>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-on-surface-variant text-[11px]">
-                  <span className="font-semibold text-on-surface">Quick Start:</span>
-                  <span>✍️ Type to edit live</span>
-                  <span>•</span>
-                  <span>👥 Click <strong className="text-accent-blue">Share</strong> to invite peers</span>
-                  <span>•</span>
-                  <span>▶️ Click <strong className="text-accent-blue">Run</strong> to execute</span>
-                  <span>•</span>
-                  <span>🎙️ Click <strong className="text-accent-blue">Join Voice</strong> to talk</span>
-                </div>
+            <div className="bg-surface-panel border-b border-outline-subtle px-4 py-2 flex items-center justify-between text-on-surface text-xs gap-3 shrink-0">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-on-surface-variant text-xs">
+                <span className="font-medium text-on-surface">Workspace ready</span>
+                <span>Edit live with teammates</span>
+                <span>Click <strong className="text-on-surface">Share</strong> to invite</span>
+                <span>Click <strong className="text-on-surface">Run</strong> to execute</span>
               </div>
               <button
+                type="button"
                 onClick={() => {
                   setShowOnboardingBanner(false);
                   localStorage.setItem('collabide_seen_onboarding', 'true');
                 }}
-                className="px-2.5 py-0.5 bg-accent-blue text-white rounded text-[10px] font-semibold hover:bg-blue-600 transition-colors shrink-0"
+                className="px-2.5 py-1 border border-outline bg-surface-elevated hover:bg-surface-hover text-on-surface rounded-md text-[11px] font-medium transition-colors shrink-0 cursor-pointer"
               >
-                Got it!
+                Dismiss
               </button>
             </div>
           )}
           <div className="flex-1 min-h-[200px] relative overflow-hidden">
             {!activeFile ? (
-              <div className="w-full h-full flex flex-col items-center justify-center bg-surface-panel select-none">
-                <div className="text-5xl font-bold tracking-tight mb-8 opacity-20 filter grayscale app-logo" style={{ color: 'var(--text-primary)' }}>collide.</div>
-                <h2 className="text-lg font-semibold text-on-surface mb-2">No File Open</h2>
-                <p className="text-[9px] text-on-surface-muted max-w-xs text-center mb-6">
-                  Select a file from the explorer sidebar, or click the new file button to create one.
-                </p>
-                <div className="flex flex-col gap-1 w-full max-w-xs">
-                  <button 
-                    onClick={handleCreateFile}
-                    className="flex items-center justify-between px-2 py-1 bg-surface-elevated hover:bg-bg-hover border border-outline rounded-md text-[9px] text-on-surface transition-all"
-                  >
-                    <span>Create New File</span>
-                    <span className="text-[9px] text-on-surface-muted bg-[#252526] px-1.5 py-0.5 rounded">{formatShortcut('N', { altOrOpt: true })}</span>
-                  </button>
+              <div className="w-full h-full flex flex-col items-center justify-center bg-surface select-none">
+                <div className="mb-6 opacity-35">
+                  <CollideLogo size={26} />
                 </div>
+                <h2 className="display-editorial text-xl text-on-surface mb-1.5">No file open</h2>
+                <p className="text-xs text-on-surface-muted max-w-xs text-center mb-5">
+                  Choose a file from the explorer or create a new one to start editing.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => handleCreateFile('')}
+                  className="flex items-center gap-4 px-4 py-2 bg-surface-elevated hover:bg-surface-hover border border-outline rounded-lg text-xs text-on-surface transition-colors cursor-pointer"
+                >
+                  <span>New file</span>
+                  <span className="text-[11px] font-code text-on-surface-muted">{formatShortcut('N', { altOrOpt: true })}</span>
+                </button>
               </div>
             ) : (
               <Editor
                 height="100%"
                 path={activeFile}
                 language={currentLangConfig.monaco}
-                theme={isLight ? 'light' : 'vs-dark'}
-                loading="Loading Editor Workspace..."
+                theme={isLight ? 'collide-light' : 'collide-dark'}
+                beforeMount={handleEditorBeforeMount}
+                loading="Loading editor..."
                 onMount={handleEditorDidMount}
                 options={{
                   fontSize: editorFontSize,
@@ -2282,121 +2513,114 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
                   lineNumbersMinChars: 3,
                   cursorBlinking: 'smooth',
                   cursorSmoothCaretAnimation: 'on',
-                  padding: { top: 12 },
+                  padding: { top: 14 },
                   readOnly: room?.isClosed || role === 'Viewer' || (editorOnlyMode && role === 'Editor' && !inVoice),
                   contextmenu: (() => {
                     const isReadOnly = room?.isClosed || role === 'Viewer' || (editorOnlyMode && role === 'Editor' && !inVoice);
                     window._collabIdeReadOnly = isReadOnly;
-                    return !isReadOnly; // Disable context menu if read only to prevent pasting
+                    return !isReadOnly;
                   })(),
                 }}
               />
             )}
 
-            {/* View only watermark */}
             {role === 'Viewer' && (
-              <div className="absolute bottom-4 left-6 pointer-events-none select-none text-text-muted opacity-30 font-semibold tracking-wider text-[9.5px]">
+              <div className="absolute bottom-4 left-6 pointer-events-none select-none text-on-surface-muted opacity-40 font-code tracking-widest text-[10px]">
                 VIEW ONLY
               </div>
             )}
 
-            {/* User editing count badge */}
-            <div className="absolute bottom-4 right-6 glass-panel px-2 py-1.5 rounded-full flex items-center gap-1 border border-outline/30 shadow-lg z-10">
-              <div className="flex -space-x-1.5">
-                <div className="w-4 h-4 rounded-full bg-accent-blue border border-surface" />
-                <div className="w-4 h-4 rounded-full bg-accent-green border border-surface" />
-              </div>
-              <span className="text-[9.5px] font-medium text-on-surface-variant">{onlineCount} editing</span>
+            <div className="absolute bottom-4 right-5 glass-panel px-3 py-1 rounded-full flex items-center gap-2 border border-outline-subtle z-10">
+              <span className="w-1.5 h-1.5 rounded-full bg-accent-green" />
+              <span className="text-[11px] font-medium text-on-surface-variant">{onlineCount} in room</span>
             </div>
           </div>
 
-          {/* Console / Output area */}
+          {/* Integrated Console */}
              <section 
-               className={`border-t border-outline flex flex-col bg-surface-panel relative shrink-0 transition-all duration-300 ease-in-out overflow-hidden ${!consoleOpen ? 'border-t-0 opacity-0' : ''}`}
+               className={`border-t border-outline-subtle flex flex-col bg-surface-panel relative shrink-0 transition-all duration-200 overflow-hidden ${!consoleOpen ? 'border-t-0 opacity-0' : ''}`}
                style={{ height: consoleOpen ? `${consoleHeight}px` : '0px' }}
              >
                <div 
-                 className="absolute top-0 left-0 w-full h-[4px] bg-outline-subtle hover:bg-accent-blue cursor-row-resize transition-colors" 
+                 className="absolute top-0 left-0 w-full h-[4px] bg-transparent hover:bg-accent-nebula cursor-row-resize transition-colors z-20" 
                  onMouseDown={handleConsoleResize}
                />
-              <div className="flex items-center justify-between px-2 h-9 border-b border-outline-subtle">
-                <div className="flex h-full items-center gap-0.5">
+              <div className="flex items-center justify-between px-3 h-9 border-b border-outline-subtle">
+                <div className="flex h-full items-center gap-1">
                   <button
-                    className={`px-2.5 py-1 text-[11px] rounded-md transition-colors ${
-                      consoleTab === 'problems' ? 'bg-[#e4e6f1] dark:bg-[#3e3e42] text-black dark:text-white' : 'text-on-surface-variant hover:text-on-surface'
-                    }`}
-                    onClick={() => setConsoleTab('problems')}
-                  >
-                    Problems
-                  </button>
-                  <button
-                    className={`px-2.5 py-1 text-[11px] rounded-md transition-colors ${
-                      consoleTab === 'output' ? 'bg-[#e4e6f1] dark:bg-[#3e3e42] text-black dark:text-white' : 'text-on-surface-variant hover:text-on-surface'
+                    type="button"
+                    className={`px-2.5 py-1 text-xs rounded-md transition-colors cursor-pointer ${
+                      consoleTab === 'output' ? 'bg-surface-active text-on-surface font-medium' : 'text-on-surface-muted hover:text-on-surface'
                     }`}
                     onClick={() => setConsoleTab('output')}
                   >
                     Output
                   </button>
                   <button
-                    className={`px-2.5 py-1 text-[11px] rounded-md transition-colors ${
-                      consoleTab === 'terminal' ? 'bg-[#e4e6f1] dark:bg-[#3e3e42] text-black dark:text-white' : 'text-on-surface-variant hover:text-on-surface'
+                    type="button"
+                    className={`px-2.5 py-1 text-xs rounded-md transition-colors cursor-pointer ${
+                      consoleTab === 'terminal' ? 'bg-surface-active text-on-surface font-medium' : 'text-on-surface-muted hover:text-on-surface'
                     }`}
                     onClick={() => setConsoleTab('terminal')}
                   >
                     Terminal
                   </button>
+                  <button
+                    type="button"
+                    className={`px-2.5 py-1 text-xs rounded-md transition-colors cursor-pointer ${
+                      consoleTab === 'problems' ? 'bg-surface-active text-on-surface font-medium' : 'text-on-surface-muted hover:text-on-surface'
+                    }`}
+                    onClick={() => setConsoleTab('problems')}
+                  >
+                    Problems
+                  </button>
                   {(currentLangConfig.id === 'html' || activeFile?.endsWith('.html') || activeFile?.endsWith('.htm')) && (
                     <button
-                      className={`px-2.5 py-1 text-[11px] rounded-md transition-colors flex items-center gap-1.5 ${
-                        consoleTab === 'preview' ? 'bg-[#e4e6f1] dark:bg-[#3e3e42] text-black dark:text-white' : 'text-on-surface-variant hover:text-on-surface'
+                      type="button"
+                      className={`px-2.5 py-1 text-xs rounded-md transition-colors flex items-center gap-1.5 cursor-pointer ${
+                        consoleTab === 'preview' ? 'bg-surface-active text-on-surface font-medium' : 'text-on-surface-muted hover:text-on-surface'
                       }`}
                       onClick={() => setConsoleTab('preview')}
                     >
                       <span>Web Preview</span>
-                      <span className="w-1.5 h-1.5 rounded-full bg-accent-green animate-pulse" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-accent-green" />
                     </button>
                   )}
                 </div>
-                <div className="flex items-center gap-0.5 mr-1">
-                  <button className="p-1 text-[#cca700] hover:bg-surface-hover rounded transition-colors" title="Show Problems">
-                    <VscWarning size={14} />
-                  </button>
-                  <div className="flex items-center hover:bg-surface-hover rounded transition-colors cursor-pointer text-on-surface-variant">
-                    <button className="p-1 pl-1.5 pr-0.5" title="New Terminal">
-                      <VscAdd size={14} />
-                    </button>
-                    <button className="p-1 pr-1.5 pl-0.5" title="Launch Profile">
-                      <VscChevronDown size={14} />
-                    </button>
-                  </div>
-                  <button className="p-1 text-on-surface-variant hover:text-on-surface hover:bg-surface-hover rounded transition-colors font-mono font-medium text-[12px] leading-none flex items-center justify-center" title="Filter">
-                    @
-                  </button>
-                  <button className="p-1 text-on-surface-variant hover:text-on-surface hover:bg-surface-hover rounded transition-colors" title="Split Terminal">
-                    <VscSplitHorizontal size={14} />
-                  </button>
-                  <button className="p-1 text-on-surface-variant hover:text-accent-red hover:bg-red-950/30 rounded transition-colors" onClick={handleClearOutput} title="Kill Terminal">
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    className="p-1.5 text-on-surface-muted hover:text-accent-red hover:bg-red-500/10 rounded-md transition-colors cursor-pointer"
+                    onClick={handleClearOutput}
+                    title="Clear output"
+                  >
                     <VscTrash size={14} />
                   </button>
-                  <button className="p-1 text-on-surface-variant hover:text-on-surface hover:bg-surface-hover rounded transition-colors" title="More Actions...">
-                    <VscEllipsis size={14} />
+                  <button
+                    type="button"
+                    className="p-1.5 text-on-surface-muted hover:text-on-surface hover:bg-surface-hover rounded-md transition-colors cursor-pointer"
+                    onClick={() => setConsoleHeight(consoleHeight > 300 ? 220 : window.innerHeight - 160)}
+                    title="Toggle console height"
+                  >
+                    <VscChromeMaximize size={13} />
                   </button>
-                  <div className="w-[1px] h-3.5 bg-outline mx-1"></div>
-                  <button className="p-1 text-on-surface-variant hover:text-on-surface hover:bg-surface-hover rounded transition-colors" onClick={() => setConsoleHeight(consoleHeight > 300 ? 250 : window.innerHeight - 150)} title="Maximize Panel Size">
-                    <VscChromeMaximize size={14} />
-                  </button>
-                  <button className="p-1 text-on-surface-variant hover:text-on-surface hover:bg-surface-hover rounded transition-colors" onClick={() => setConsoleOpen(false)} title="Close Panel">
+                  <button
+                    type="button"
+                    className="p-1.5 text-on-surface-muted hover:text-on-surface hover:bg-surface-hover rounded-md transition-colors cursor-pointer"
+                    onClick={() => setConsoleOpen(false)}
+                    title="Close console"
+                  >
                     <VscClose size={14} />
                   </button>
                 </div>
               </div>
 
-              <div className="flex-1 p-2 font-code text-[9.5px] overflow-hidden bg-[#0d0e0f] flex flex-col">
+              <div className="flex-1 p-3 font-code text-xs overflow-hidden bg-surface flex flex-col">
                 {consoleTab === 'output' && (
-                  <div className="flex flex-col flex-1 h-full gap-2 p-1">
+                  <div className="flex flex-col flex-1 h-full gap-2">
                     <div className="flex-1 overflow-y-auto text-on-surface">
                       {outputLines.length === 0 ? (
-                        <div className="text-on-surface-muted italic">Click Run to compile code.</div>
+                        <div className="text-on-surface-muted">Press Run to execute the active file.</div>
                       ) : (
                         outputLines.map((line, idx) => (
                           <div
@@ -2405,20 +2629,20 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
                               line.type === 'success'
                                 ? 'text-accent-green'
                                 : line.type === 'err'
-                                ? 'text-accent-red font-semibold'
+                                ? 'text-accent-red font-medium'
                                 : 'text-on-surface-muted'
-                            } mt-1`}
+                            } mt-1 whitespace-pre-wrap`}
                           >
                             {line.text}
                           </div>
                         ))
                       )}
                     </div>
-                    <div className="shrink-0 pt-2 border-t border-outline/30">
-                      <div className="text-[10px] text-on-surface-muted font-bold mb-1 uppercase tracking-wider">Standard Input (stdin)</div>
+                    <div className="shrink-0 pt-2 border-t border-outline-subtle">
+                      <div className="text-[10px] text-on-surface-muted font-ui font-medium mb-1 uppercase tracking-wider">Standard Input</div>
                       <textarea
-                        className="w-full h-16 bg-[#1e1e1e] border border-outline/50 rounded-md text-[11px] text-on-surface p-1.5 focus:border-accent-blue outline-none resize-none font-mono"
-                        placeholder="Provide inputs for prompts (e.g. scanf, input()) here..."
+                        className="w-full h-14 bg-surface-elevated border border-outline-subtle rounded-lg text-xs text-on-surface p-2 focus:border-accent-nebula outline-none resize-none font-code"
+                        placeholder="Provide program input here..."
                         value={stdinVal}
                         onChange={(e) => setStdinVal(e.target.value)}
                       />
@@ -2427,29 +2651,24 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
                 )}
 
                 {consoleTab === 'terminal' && (
-                  <div className="text-on-surface-variant overflow-y-auto flex-1 p-1">
-                    <div className="text-accent-green">$ CollabIDE interactive prompt active.</div>
-                    <div className="flex items-center gap-1 mt-2">
-                      <span className="text-on-surface">collab-ide/src %</span>
-                      <span className="w-1.5 h-4 bg-on-surface-muted animate-pulse" />
+                  <div className="text-on-surface-variant overflow-y-auto flex-1 space-y-1.5">
+                    <div className="text-accent-green">Collide console ready.</div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-on-surface">{room?.name || 'workspace'} %</span>
+                      <span className="w-1.5 h-4 bg-accent-nebula/80" />
                     </div>
                   </div>
                 )}
 
                 {consoleTab === 'problems' && (
-                  <div className="text-on-surface-muted italic overflow-y-auto flex-1 p-1">No problems detected.</div>
+                  <div className="text-on-surface-muted overflow-y-auto flex-1">No problems detected.</div>
                 )}
 
                 {consoleTab === 'preview' && (
-                  <div className="w-full h-full bg-white rounded overflow-hidden flex flex-col border border-outline/30">
-                    <div className="bg-[#f3f4f6] border-b border-gray-300 px-3 py-1 text-[10px] text-gray-700 font-mono flex items-center justify-between select-none shrink-0">
-                      <span className="flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-red-400 inline-block" />
-                        <span className="w-2 h-2 rounded-full bg-yellow-400 inline-block" />
-                        <span className="w-2 h-2 rounded-full bg-green-400 inline-block" />
-                        <span className="ml-1 font-semibold text-gray-800">Browser Live Preview</span>
-                      </span>
-                      <span className="text-[9px] text-gray-500 font-medium">HTML/CSS (FR-33)</span>
+                  <div className="w-full h-full bg-white rounded-lg overflow-hidden flex flex-col border border-outline-subtle">
+                    <div className="bg-[#eceef2] border-b border-black/10 px-3 py-1.5 text-[11px] text-[#474e5e] font-code flex items-center justify-between select-none shrink-0">
+                      <span>Browser preview</span>
+                      <span className="opacity-60">HTML / CSS</span>
                     </div>
                     <iframe
                       title="HTML CSS Live Preview"
@@ -2466,26 +2685,28 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
         {/* Right side tab panels (Participants / Chat) */}
           <aside 
             style={{ width: rightPanelOpen ? `${rightPanelWidth}px` : '0px' }} 
-            className={`h-full bg-surface-panel border-l border-outline-subtle flex flex-col shrink-0 relative transition-all duration-300 ease-in-out overflow-hidden ${!rightPanelOpen ? 'border-l-0 opacity-0' : ''}`}
+            className={`h-full bg-surface-panel border-l border-outline-subtle flex flex-col shrink-0 relative transition-all duration-200 overflow-hidden ${!rightPanelOpen ? 'border-l-0 opacity-0' : ''}`}
           >
-            <div className="absolute top-0 left-0 w-[4px] h-full bg-transparent hover:bg-accent-blue cursor-col-resize transition-colors z-50 -translate-x-1/2" onMouseDown={handleRightPanelResize} />
-            <div className="flex items-center justify-between border-b border-outline-subtle pr-2 bg-surface-panel">
-              <div className="flex flex-1">
+            <div className="absolute top-0 left-0 w-[4px] h-full bg-transparent hover:bg-accent-nebula cursor-col-resize transition-colors z-50 -translate-x-1/2" onMouseDown={handleRightPanelResize} />
+            <div className="flex items-center justify-between border-b border-outline-subtle pr-2 bg-surface-panel h-10 shrink-0">
+              <div className="flex flex-1 h-full">
                 <button
-                  className={`flex-1 py-1.5 text-[9.5px] font-medium transition-colors ${
+                  type="button"
+                  className={`flex-1 h-full text-xs font-medium transition-colors cursor-pointer ${
                     rightPanelTab === 'participants'
-                      ? 'text-accent-blue border-b-[3px] border-accent-blue bg-transparent'
-                      : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-hover'
+                      ? 'text-on-surface border-b-2 border-accent-nebula bg-transparent'
+                      : 'text-on-surface-muted hover:text-on-surface hover:bg-surface-hover'
                   }`}
                   onClick={() => setRightPanelTab('participants')}
                 >
-                  Participants ({onlineCount})
+                  People ({onlineCount})
                 </button>
                 <button
-                  className={`flex-1 py-1.5 text-[9.5px] font-medium transition-colors ${
+                  type="button"
+                  className={`flex-1 h-full text-xs font-medium transition-colors cursor-pointer ${
                     rightPanelTab === 'chat'
-                      ? 'text-accent-blue border-b-[3px] border-accent-blue bg-transparent'
-                      : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-hover'
+                      ? 'text-on-surface border-b-2 border-accent-nebula bg-transparent'
+                      : 'text-on-surface-muted hover:text-on-surface hover:bg-surface-hover'
                   }`}
                   onClick={() => setRightPanelTab('chat')}
                 >
@@ -2493,23 +2714,25 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
                 </button>
               </div>
               <button
+                type="button"
                 onClick={() => setRightPanelOpen(false)}
-                className="p-1 text-on-surface-variant hover:text-on-surface rounded hover:bg-surface-elevated transition-colors ml-1"
-                title="Collapse Panel"
+                className="p-1 text-on-surface-muted hover:text-on-surface rounded hover:bg-surface-hover transition-colors ml-1 cursor-pointer"
+                title="Collapse panel"
               >
-                <span className="material-symbols-outlined text-[12px]">chevron_right</span>
+                <span className="material-symbols-outlined text-[14px]">chevron_right</span>
               </button>
             </div>
 
             {rightPanelTab === 'participants' && (
-              <div className="p-3 flex flex-col gap-1.5 overflow-y-auto flex-1 select-none">
+              <div className="p-3 flex flex-col gap-2 overflow-y-auto flex-1 select-none">
                 <div className="flex items-center justify-between">
                   <button
+                    type="button"
                     onClick={() => setIsOnlineListOpen(!isOnlineListOpen)}
-                    className="flex items-center gap-1 text-[9px] font-semibold text-on-surface-muted uppercase tracking-wider hover:text-on-surface transition-colors"
+                    className="flex items-center gap-1 text-[10px] font-semibold text-on-surface-muted uppercase tracking-wider hover:text-on-surface transition-colors cursor-pointer"
                   >
                     <span
-                      className="material-symbols-outlined text-[12px] transition-transform duration-200"
+                      className="material-symbols-outlined text-[13px] transition-transform duration-150"
                       style={{ transform: isOnlineListOpen ? 'rotate(0deg)' : 'rotate(-90deg)' }}
                     >
                       expand_more
@@ -2517,10 +2740,20 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
                     <span>Online ({onlineCount})</span>
                   </button>
                   {isUserLeader && (
-                    <div className="flex gap-1.5 text-[10px] font-medium">
-                      <button onClick={handleMuteAll} className="px-2.5 py-1 rounded bg-surface-hover hover:bg-red-900/60 hover:text-red-300 text-on-surface transition-colors shadow-sm">Mute All</button>
-                      <button onClick={toggleEditorOnlyVoice} className="px-2.5 py-1 rounded bg-surface-hover hover:bg-blue-900/60 hover:text-blue-300 text-on-surface transition-colors shadow-sm">
-                        {editorOnlyMode ? 'Unlock Voice' : 'Lock Voice'}
+                    <div className="flex gap-1.5 text-[11px] font-medium">
+                      <button
+                        type="button"
+                        onClick={handleMuteAll}
+                        className="px-2 py-0.5 rounded-md border border-outline-subtle bg-surface-elevated hover:border-accent-red/40 hover:text-accent-red text-on-surface-variant transition-colors cursor-pointer"
+                      >
+                        Mute all
+                      </button>
+                      <button
+                        type="button"
+                        onClick={toggleEditorOnlyVoice}
+                        className="px-2 py-0.5 rounded-md border border-outline-subtle bg-surface-elevated hover:border-accent-nebula text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer"
+                      >
+                        {editorOnlyMode ? 'Unlock' : 'Lock'}
                       </button>
                     </div>
                   )}
@@ -2528,178 +2761,159 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
 
                 {isOnlineListOpen && (
                   <div className="flex flex-col gap-1">
-
-                {/* Local user entry */}
-                <div className="flex items-center gap-1.5 p-2 rounded-lg hover:bg-surface-hover">
-                  <div className="relative">
-                    <div
-                      className="w-8 h-8 rounded-full shrink-0 bg-accent-blue flex items-center justify-center text-white text-[9px] font-bold"
-                      style={{ backgroundColor: getUserColor(user.id || user._id, user.displayName) }}
-                    >
-                      {user.displayName.charAt(0).toUpperCase()}
-                    </div>
-                    {inVoice && !isMuted && (
-                      <div className="absolute inset-0 rounded-full border border-accent-green speaking-pulse" />
-                    )}
-                    <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-accent-green border-2 border-surface-panel rounded-full" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-medium text-on-surface truncate">{user.displayName} (You)</span>
-                      <span className="text-[9px] px-1.5 py-0.5 bg-[#3d3000] text-[#f9ab00] rounded-sm font-medium uppercase">
-                        {role}
-                      </span>
-                    </div>
-                    <span className="text-[9.5px] text-accent-green">
-                      {inVoice ? (isMuted ? 'Muted' : 'Speaking...') : 'Offline Voice'}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Remote workspace participants (synced via Yjs awareness) */}
-                {activeWorkspaceUsers
-                  .filter((p) => p.id !== (user.id || user._id))
-                  .map((p) => {
-                    const voiceP = voiceParticipants.find((vp) => vp.userId === p.id);
-                    const getRoleBadgeClass = (userRole) => {
-                      switch (userRole) {
-                        case 'Owner': return 'bg-[#3d3000] text-[#f9ab00]';
-                        case 'Room Leader': return 'bg-[#2a0e38] text-[#cba6f7]';
-                        case 'Editor': return 'bg-[#0a2510] text-[#34a853]';
-                        default: return 'bg-[#181825] text-on-surface-muted';
-                      }
-                    };
-
-                    return (
-                      <div key={p.id} className="flex items-center gap-1.5 p-2 rounded-lg hover:bg-surface-elevated group">
-                        <div className="relative">
-                          <div
-                            className="w-8 h-8 rounded-full shrink-0 flex items-center justify-center text-white text-[9px] font-bold"
-                            style={{ backgroundColor: p.color || '#89b4fa' }}
-                          >
-                            {(p.name || 'U').charAt(0).toUpperCase()}
-                          </div>
-                          {voiceP && activeSpeakerSocketId === voiceP.socketId && (
-                            <div className="absolute inset-0 rounded-full border border-accent-green speaking-pulse" />
-                          )}
-                          <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-accent-green border-2 border-surface-panel rounded-full" />
+                    {/* Local user entry */}
+                    <div className="flex items-center gap-2.5 p-2 rounded-lg hover:bg-surface-hover transition-colors">
+                      <div className="relative">
+                        <div
+                          className="w-7 h-7 rounded-full shrink-0 flex items-center justify-center text-[11px] font-semibold"
+                          style={{ backgroundColor: getUserColor(user.id || user._id, user.displayName), color: '#050608' }}
+                        >
+                          {user.displayName.charAt(0).toUpperCase()}
                         </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="text-sm font-medium text-on-surface truncate">{p.name}</span>
-                            {isUserLeader ? (
-                              <select
-                                value={p.role || 'Viewer'}
-                                onChange={(e) => handleRoleChange(p.id, e.target.value)}
-                                className="bg-[#1e1e2e] border border-outline-subtle rounded text-[9px] text-on-surface px-1 py-0.5 outline-none cursor-pointer focus:border-accent-blue"
-                              >
-                                <option value="Viewer">Viewer</option>
-                                <option value="Editor">Editor</option>
-                                {role === 'Owner' && <option value="Room Leader">Room Leader</option>}
-                              </select>
-                            ) : (
-                              <span className={`text-[9px] px-1.5 py-0.5 rounded-sm font-medium uppercase ${getRoleBadgeClass(p.role)}`}>
-                                {p.role || 'Viewer'}
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-1 text-[9.5px] text-on-surface-muted">
-                            {voiceP ? (
-                              voiceP.isMuted ? (
-                                <>
-                                  <MicOff size={11} className="text-accent-red" />
-                                  <span>Muted</span>
-                                </>
-                              ) : (
-                                <span>Speaking...</span>
-                              )
-                            ) : (
-                              <span>Offline Voice</span>
-                            )}
-                          </div>
-                        </div>
-
-                        {isUserLeader && voiceP && (
-                          <button
-                            onClick={() => handleHardMuteParticipant(voiceP.socketId, voiceP.isHardMuted)}
-                            className="opacity-0 group-hover:opacity-100 p-1 text-on-surface-muted hover:text-on-surface"
-                            title={voiceP.isHardMuted ? 'Release hard mute' : 'Hard mute member'}
-                          >
-                            <MoreHorizontal size={16} />
-                          </button>
+                        {inVoice && !isMuted && (
+                          <div className="absolute inset-0 rounded-full border border-accent-green speaking-pulse" />
                         )}
+                        <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-accent-green border-2 border-surface-panel rounded-full" />
                       </div>
-                    );
-                  })}
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-xs font-medium text-on-surface truncate">{user.displayName} (You)</span>
+                          <span className="text-[10px] px-1.5 py-0.5 bg-surface-elevated border border-outline-subtle text-on-surface-variant rounded font-medium">
+                            {role}
+                          </span>
+                        </div>
+                        <span className={`text-[11px] ${inVoice && !isMuted ? 'text-accent-green' : 'text-on-surface-muted'}`}>
+                          {inVoice ? (isMuted ? 'Muted' : 'In voice') : 'Not in voice'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Remote workspace participants */}
+                    {activeWorkspaceUsers
+                      .filter((p) => p.id !== (user.id || user._id))
+                      .map((p) => {
+                        const voiceP = voiceParticipants.find((vp) => vp.userId === p.id);
+                        return (
+                          <div key={p.id} className="flex items-center gap-2.5 p-2 rounded-lg hover:bg-surface-hover group transition-colors">
+                            <div className="relative">
+                              <div
+                                className="w-7 h-7 rounded-full shrink-0 flex items-center justify-center text-[11px] font-semibold"
+                                style={{ backgroundColor: p.color || '#38bdf8', color: '#050608' }}
+                              >
+                                {(p.name || 'U').charAt(0).toUpperCase()}
+                              </div>
+                              {voiceP && activeSpeakerSocketId === voiceP.socketId && (
+                                <div className="absolute inset-0 rounded-full border border-accent-green speaking-pulse" />
+                              )}
+                              <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-accent-green border-2 border-surface-panel rounded-full" />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="text-xs font-medium text-on-surface truncate">{p.name}</span>
+                                {isUserLeader ? (
+                                  <select
+                                    value={p.role || 'Viewer'}
+                                    onChange={(e) => handleRoleChange(p.id, e.target.value)}
+                                    className="bg-surface-elevated border border-outline-subtle rounded-md text-[10px] text-on-surface px-1.5 py-0.5 outline-none cursor-pointer focus:border-accent-nebula"
+                                  >
+                                    <option value="Viewer">Viewer</option>
+                                    <option value="Editor">Editor</option>
+                                    {role === 'Owner' && <option value="Room Leader">Leader</option>}
+                                  </select>
+                                ) : (
+                                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-surface-elevated border border-outline-subtle text-on-surface-muted font-medium">
+                                    {p.role || 'Viewer'}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1 text-[11px] text-on-surface-muted">
+                                {voiceP ? (
+                                  voiceP.isMuted ? (
+                                    <>
+                                      <MicOff size={11} className="text-accent-red" />
+                                      <span>Muted</span>
+                                    </>
+                                  ) : (
+                                    <span className="text-accent-green">In voice</span>
+                                  )
+                                ) : (
+                                  <span>Not in voice</span>
+                                )}
+                              </div>
+                            </div>
+
+                            {isUserLeader && voiceP && (
+                              <button
+                                type="button"
+                                onClick={() => handleHardMuteParticipant(voiceP.socketId, voiceP.isHardMuted)}
+                                className="opacity-0 group-hover:opacity-100 p-1 text-on-surface-muted hover:text-on-surface cursor-pointer"
+                                title={voiceP.isHardMuted ? 'Release hard mute' : 'Hard mute member'}
+                              >
+                                <MoreHorizontal size={15} />
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
                   </div>
                 )}
               </div>
             )}
 
             {rightPanelTab === 'chat' && (
-              <div className="flex flex-col flex-1 overflow-hidden bg-[#e6e8ec] dark:bg-[#1e1f22]">
-                {/* Antigravity Header */}
-                <div className="flex items-center justify-between px-3 py-2 border-b border-gray-300 dark:border-gray-700/50 text-gray-600 dark:text-gray-400 bg-transparent shrink-0">
-                  <div className="text-[13px] font-medium text-gray-800 dark:text-gray-200">Room Chat</div>
-                  <div className="flex items-center gap-3">
-                    <span className="material-symbols-outlined text-[16px] cursor-pointer hover:text-gray-900 dark:hover:text-white transition-colors">history</span>
-                    <span className="material-symbols-outlined text-[16px] cursor-pointer hover:text-gray-900 dark:hover:text-white transition-colors">more_horiz</span>
-                    <span className="material-symbols-outlined text-[16px] cursor-pointer hover:text-gray-900 dark:hover:text-white transition-colors" onClick={() => setRightPanelTab('participants')}>close</span>
-                  </div>
-                </div>
-
+              <div className="flex flex-col flex-1 overflow-hidden bg-surface">
                 <div
                   id="chat-msg-container"
-                  className="flex-1 p-3 overflow-y-auto flex flex-col gap-4"
+                  className="flex-1 p-3.5 overflow-y-auto flex flex-col gap-3.5"
                 >
-                  {chatMessages.map((msg, idx) => {
-                    const isMine = msg.userId === (user.id || user._id);
-                    const msgColor = getUserColor(msg.userId, msg.displayName);
-                    return (
-                      <div key={idx} className={`flex flex-col w-full group ${isMine ? 'items-end' : 'items-start'}`}>
-                        <div className="bg-[#f0f2f5] dark:bg-[#2b2d31] rounded-2xl p-3 text-[13px] text-gray-800 dark:text-gray-200 w-full max-w-[90%] shadow-sm">
-                          <div className="font-semibold text-[11px] mb-1" style={{ color: msgColor }}>{msg.displayName}</div>
-                          <div className="whitespace-pre-wrap leading-relaxed">{msg.text}</div>
+                  {chatMessages.length === 0 ? (
+                    <div className="my-auto text-center text-xs text-on-surface-muted px-4">
+                      No messages yet. Say hello to everyone in the workspace.
+                    </div>
+                  ) : (
+                    chatMessages.map((msg, idx) => {
+                      const isMine = msg.userId === (user.id || user._id);
+                      const msgColor = getUserColor(msg.userId, msg.displayName);
+                      return (
+                        <div key={idx} className={`flex flex-col w-full group ${isMine ? 'items-end' : 'items-start'}`}>
+                          <div className="bg-surface-elevated border border-outline-subtle rounded-xl px-3 py-2 text-xs text-on-surface max-w-[92%]">
+                            <div className="flex items-center justify-between gap-3 mb-1">
+                              <span className="font-semibold text-[11px]" style={{ color: msgColor }}>
+                                {msg.displayName}
+                              </span>
+                              <span className="text-[10px] text-on-surface-muted font-code">{msg.time}</span>
+                            </div>
+                            <div className="whitespace-pre-wrap leading-relaxed">{msg.text}</div>
+                          </div>
                         </div>
-                        <div className={`flex items-center mt-1 px-1 gap-3 text-gray-400 dark:text-gray-500 opacity-0 group-hover:opacity-100 transition-opacity ${isMine ? 'flex-row-reverse' : ''}`}>
-                          <span className="text-[10px] font-medium">{msg.time}</span>
-                          <span className="material-symbols-outlined text-[14px] cursor-pointer hover:text-gray-600 dark:hover:text-gray-300">content_copy</span>
-                        </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })
+                  )}
                 </div>
 
-                <div className="px-3 pb-3 pt-1 bg-transparent flex flex-col gap-2 shrink-0">
-                  {/* Antigravity Input Box */}
-                  <div className="relative bg-[#f0f2f5] dark:bg-[#2b2d31] rounded-2xl flex flex-col border border-gray-300 dark:border-gray-700/50 shadow-sm focus-within:border-gray-400 dark:focus-within:border-gray-500 transition-colors">
+                <div className="p-3 border-t border-outline-subtle bg-surface-panel shrink-0">
+                  <div className="flex items-center gap-2 bg-surface-elevated border border-outline rounded-xl px-3 py-1.5 focus-within:border-accent-nebula transition-colors">
                     <input
                       type="text"
-                      className="w-full bg-transparent border-none focus:ring-0 text-[13px] px-3 pt-3 pb-1 text-gray-800 dark:text-gray-200 placeholder-gray-400 dark:placeholder-gray-500 outline-none rounded-t-2xl"
-                      placeholder="Type a message..."
+                      className="flex-1 bg-transparent border-none focus:ring-0 text-xs text-on-surface placeholder:text-on-surface-muted outline-none py-1"
+                      placeholder="Message room..."
                       value={chatInput}
                       onChange={(e) => setChatInput(e.target.value)}
                       onKeyDown={(e) => e.key === 'Enter' && handleSendChat()}
                     />
-                    <div className="flex items-center justify-between px-2 pb-2 pt-1">
-                      <div className="flex items-center gap-1">
-                        <div className="w-6 h-6 flex items-center justify-center rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 cursor-pointer text-gray-500 transition-colors">
-                          <span className="material-symbols-outlined text-[16px]">add</span>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <div className="w-6 h-6 flex items-center justify-center rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 cursor-pointer text-gray-500 transition-colors">
-                          <span className="material-symbols-outlined text-[16px]">mic</span>
-                        </div>
-                        <button
-                          onClick={handleSendChat}
-                          disabled={!chatInput.trim()}
-                          className={`w-6 h-6 flex items-center justify-center rounded-full transition-colors ${chatInput.trim() ? 'bg-gray-200 text-gray-800 dark:bg-[#404249] dark:text-white hover:bg-gray-300 dark:hover:bg-[#4f5159]' : 'text-gray-400 bg-transparent'}`}
-                        >
-                          <span className="material-symbols-outlined text-[14px]">arrow_upward</span>
-                        </button>
-                      </div>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={handleSendChat}
+                      disabled={!chatInput.trim()}
+                      aria-label="Send message"
+                      className={`w-7 h-7 flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
+                        chatInput.trim()
+                          ? 'btn-cta'
+                          : 'text-on-surface-muted bg-transparent cursor-not-allowed'
+                      }`}
+                    >
+                      <ArrowUp size={14} strokeWidth={2.5} />
+                    </button>
                   </div>
                 </div>
               </div>
@@ -2707,61 +2921,66 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
           </aside>
       </div>
 
-
-
-      {/* Status Bar */}
-      <footer className="h-[22px] bg-accent-blue text-white px-2 flex items-center justify-between text-[9.5px] shrink-0 z-40">
-        <div className="flex items-center gap-1">
-          <div className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-accent-green shadow-[0_0_4px_rgba(30,142,62,0.6)]" />
-            <span>{syncStatus} (v2)</span>
+      {/* Calm Hairline Status Bar */}
+      <footer className="h-[24px] bg-surface-panel border-t border-outline-subtle text-on-surface-muted px-3.5 flex items-center justify-between text-[11px] font-code shrink-0 z-40">
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1.5 text-on-surface-variant">
+            <span className={`w-1.5 h-1.5 rounded-full ${isSyncing ? 'bg-amber-400' : 'bg-accent-green'}`} />
+            <span>{syncStatus}</span>
           </div>
-          <div className="h-3 w-px bg-white/20" />
+          <span className="text-outline">|</span>
           <span>{onlineCount} online</span>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-3">
           <button
+            type="button"
             onClick={() => setShowLangDropdown((prev) => !prev)}
-            className="hover:bg-white/10 px-1.5 py-0.5 rounded flex items-center gap-1 cursor-pointer transition-colors"
-            title="Click to switch language (FR-23)"
+            className="hover:text-on-surface cursor-pointer transition-colors"
+            title="Switch language"
           >
-            <span className="font-medium">{currentLangConfig.name}</span>
-            <span className="text-[8px] opacity-80">({currentLangConfig.judge0Id ? `ID: ${currentLangConfig.judge0Id}` : 'Web'})</span>
+            {currentLangConfig.name}
           </button>
-          <div className="h-3 w-px bg-white/20" />
-          <span className="cursor-pointer hover:underline" onClick={async () => {
-            const ok = await safeCopyToClipboard(roomUuid);
-            if (ok) showToast('Room ID copied!', 'success');
-          }}>
-            Room: {roomUuid.slice(0, 8)}
-          </span>
-          <div className="h-3 w-px bg-white/20" />
-          <span>UTF-8</span>
+          <span className="text-outline">|</span>
+          <button
+            type="button"
+            className="hover:text-on-surface cursor-pointer transition-colors"
+            onClick={async () => {
+              const ok = await safeCopyToClipboard(roomUuid);
+              if (ok) showToast('Workspace code copied!', 'success');
+            }}
+            title="Click to copy full workspace code"
+          >
+            {roomUuid.slice(0, 8)}
+          </button>
+          <span className="text-outline hidden sm:inline">|</span>
+          <span className="hidden sm:inline">UTF-8</span>
         </div>
       </footer>
 
-            {/* Floating Voice Dock (Google Meet Style) */}
-      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 flex items-center glass-panel bg-surface/90 h-[52px] rounded-full border border-outline/20 shadow-2xl z-50 px-3">
-        
+      {/* Signature Unified Liquid-Glass Voice Dock */}
+      <div className="fixed bottom-8 left-1/2 -translate-x-1/2 flex items-center glass-panel h-[50px] rounded-full border z-50 px-2.5">
         {inVoice ? (
           <>
             <div className="relative flex items-center">
               <button
+                type="button"
                 onClick={toggleMuteSelf}
-                className={`w-10 h-10 flex items-center justify-center rounded-full transition-colors border ${
-                  isMuted 
-                    ? 'bg-accent-red text-white border-transparent hover:opacity-90' 
+                className={`w-9 h-9 flex items-center justify-center rounded-full transition-colors border cursor-pointer ${
+                  isMuted
+                    ? 'bg-red-600 text-white border-transparent hover:bg-red-500'
                     : 'bg-surface-elevated text-on-surface hover:bg-surface-hover border-outline-subtle'
                 }`}
                 title={isMuted ? 'Unmute microphone' : 'Mute microphone'}
               >
-                <span className="material-symbols-outlined text-[20px]">{isMuted ? 'mic_off' : 'mic'}</span>
+                {isMuted ? <MicOff size={16} /> : <Mic size={16} />}
               </button>
               <button
+                type="button"
                 onClick={() => setShowVoiceSettings(!showVoiceSettings)}
-                className="w-6 h-10 flex items-center justify-center text-on-surface-muted hover:text-on-surface transition-colors"
+                className="w-6 h-9 flex items-center justify-center text-on-surface-muted hover:text-on-surface transition-colors cursor-pointer"
+                title="Audio devices"
               >
-                <span className="material-symbols-outlined text-[20px]">expand_less</span>
+                <span className="material-symbols-outlined text-[18px]">expand_less</span>
               </button>
 
               <VoiceDeviceMenu
@@ -2773,60 +2992,67 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
               />
             </div>
 
-            <div className="w-px h-6 bg-outline mx-2" />
-
             {isUserLeader && (
-              <div className="flex items-center gap-1.5 mr-2">
-                <button 
-                  onClick={handleMuteAll} 
-                  className="px-3 h-8 text-[11px] font-medium text-on-surface bg-surface-hover hover:bg-red-900/60 hover:text-red-300 rounded-md transition-colors shadow-sm"
-                >
-                  Mute all
-                </button>
-                <button 
-                  onClick={toggleEditorOnlyVoice} 
-                  className="px-3 h-8 text-[11px] font-medium text-on-surface bg-surface-hover hover:bg-blue-900/60 hover:text-blue-300 rounded-md transition-colors shadow-sm"
-                >
-                  {editorOnlyMode ? 'Unlock voice' : 'Lock voice'}
-                </button>
-              </div>
+              <>
+                <div className="w-px h-5 bg-outline mx-1.5" />
+                <div className="flex items-center gap-1.5 mr-1.5">
+                  <button
+                    type="button"
+                    onClick={handleMuteAll}
+                    className="px-2.5 h-8 text-[11px] font-medium text-on-surface-variant bg-surface-elevated hover:text-accent-red rounded-full border border-outline-subtle transition-colors cursor-pointer"
+                  >
+                    Mute all
+                  </button>
+                  <button
+                    type="button"
+                    onClick={toggleEditorOnlyVoice}
+                    className="px-2.5 h-8 text-[11px] font-medium text-on-surface-variant bg-surface-elevated hover:text-on-surface rounded-full border border-outline-subtle transition-colors cursor-pointer"
+                  >
+                    {editorOnlyMode ? 'Unlock' : 'Lock'}
+                  </button>
+                </div>
+              </>
             )}
 
             <button
+              type="button"
               onClick={leaveVoice}
-              className="px-5 h-10 flex items-center justify-center rounded-full bg-accent-red text-white text-sm font-medium hover:opacity-90 transition-colors gap-2 ml-1"
+              className="px-4 h-9 flex items-center justify-center rounded-full bg-red-600 text-white text-xs font-semibold hover:bg-red-500 transition-colors gap-1.5 ml-1 cursor-pointer whitespace-nowrap"
             >
-              <span className="material-symbols-outlined text-[18px]">call_end</span>
-              Leave
+              <PhoneOff size={14} />
+              <span>Leave</span>
             </button>
           </>
         ) : (
-          <div className="relative flex items-center h-10">
+          <div className="relative flex items-center h-9">
             <button
+              type="button"
               onClick={joinVoice}
               disabled={isConnectingVoice}
-              className="px-5 h-10 flex items-center justify-center rounded-full bg-accent-blue text-white text-sm font-medium hover:bg-blue-600 transition-colors gap-2 disabled:opacity-75 disabled:cursor-wait"
-              title="Connect Voice"
+              className="btn-cta px-4 h-9 flex items-center justify-center rounded-full text-xs font-semibold gap-2 disabled:opacity-60 cursor-pointer whitespace-nowrap"
+              title="Join room voice"
             >
               {isConnectingVoice ? (
                 <>
-                  <Loader2 size={16} className="animate-spin" />
+                  <Loader2 size={14} className="animate-spin" />
                   <span>Connecting...</span>
                 </>
               ) : (
                 <>
-                  <span className="material-symbols-outlined text-[18px]">call</span>
-                  <span>Join Voice</span>
+                  <Mic size={14} />
+                  <span>Join voice</span>
                 </>
               )}
             </button>
             <button
+              type="button"
               onClick={() => setShowVoiceSettings(!showVoiceSettings)}
-              className="w-8 h-10 ml-1 flex items-center justify-center text-on-surface-muted hover:text-on-surface transition-colors"
+              className="w-7 h-9 ml-1 flex items-center justify-center text-on-surface-muted hover:text-on-surface transition-colors cursor-pointer"
+              title="Audio devices"
             >
-              <span className="material-symbols-outlined text-[20px]">expand_less</span>
+              <span className="material-symbols-outlined text-[18px]">expand_less</span>
             </button>
-            
+
             <VoiceDeviceMenu
               isOpen={showVoiceSettings}
               onClose={() => setShowVoiceSettings(false)}
@@ -2838,41 +3064,83 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
         )}
       </div>
 
-{/* Admin lock overlay notifications */}
+      {/* Admin lock overlay notifications */}
       {mutedByLeaderMsg && (
-        <div className="fixed bottom-24 left-6 z-50 bg-[#1b1c1c] border-l-4 border-accent-red px-2 py-1.5 rounded-lg shadow-2xl max-w-sm">
-          <div className="flex items-center gap-1 text-accent-red font-semibold text-sm">
-            <MicOff size={16} /> Muted by Room Leader
+        <div className="fixed bottom-24 left-6 z-50 bg-surface-panel border border-accent-red/40 px-3.5 py-2.5 rounded-xl shadow-2xl max-w-sm">
+          <div className="flex items-center gap-1.5 text-accent-red font-semibold text-xs">
+            <MicOff size={14} /> Muted by Room Leader
           </div>
-          <div className="text-[9px] text-on-surface-variant mt-1">{mutedByLeaderMsg}</div>
+          <div className="text-[11px] text-on-surface-muted mt-1">{mutedByLeaderMsg}</div>
         </div>
       )}
 
       {/* Toast Notification */}
       {toastMessage && (
         <div
-          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[100] animate-[slideUp_0.3s_ease-out]"
-          style={{ animation: 'slideUp 0.3s ease-out' }}
+          className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[100]"
+          style={{ animation: 'slideUpToast 0.22s ease-out' }}
         >
-          <div className={`flex items-center gap-1.5 px-2 py-2.5 rounded-lg shadow-2xl border text-sm font-medium backdrop-blur-md ${
+          <div className={`flex items-center gap-2 px-3.5 py-2 rounded-xl shadow-2xl border text-xs font-medium glass-panel ${
             toastMessage.type === 'success'
-              ? 'bg-[#0d2818] border-green-600/40 text-green-300'
+              ? 'border-accent-green/40 text-accent-green'
               : toastMessage.type === 'error'
-              ? 'bg-[#2a0f0f] border-red-600/40 text-red-300'
+              ? 'border-accent-red/40 text-accent-red'
               : toastMessage.type === 'warning'
-              ? 'bg-[#2a2000] border-yellow-600/40 text-yellow-300'
-              : 'bg-[#0d1b2a] border-blue-600/40 text-blue-300'
+              ? 'border-accent-orange/40 text-accent-orange'
+              : 'border-accent-nebula/40 text-on-surface'
           }`}>
-            <span className="material-symbols-outlined text-[12px]">
-              {toastMessage.type === 'success' ? 'check_circle' : toastMessage.type === 'error' ? 'error' : toastMessage.type === 'warning' ? 'warning' : 'info'}
-            </span>
             <span>{toastMessage.text}</span>
             <button
+              type="button"
               onClick={() => setToastMessage(null)}
-              className="ml-2 opacity-60 hover:opacity-100 transition-opacity"
+              className="ml-1 opacity-60 hover:opacity-100 transition-opacity cursor-pointer"
             >
-              <span className="material-symbols-outlined text-[12px]">close</span>
+              <X size={13} />
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Restore Snapshot Modal */}
+      {restoreSnapshotId && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-surface-panel w-[400px] rounded-lg shadow-2xl border border-outline flex flex-col overflow-hidden animate-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-outline/50 bg-surface-base">
+              <h2 className="text-[15px] font-bold text-on-surface flex items-center gap-2">
+                <RotateCcw size={16} className="text-accent-blue" />
+                Restore Workspace
+              </h2>
+              <button 
+                onClick={() => setRestoreSnapshotId(null)}
+                className="text-on-surface-muted hover:text-on-surface hover:bg-surface-hover p-1 rounded transition-colors"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            
+            <div className="p-5 flex flex-col gap-3">
+              <p className="text-sm text-on-surface font-medium">
+                Are you sure you want to restore this snapshot?
+              </p>
+              <div className="bg-red-950/20 border border-red-500/20 rounded p-3 text-red-500 dark:text-red-400 text-[12px] mt-1 leading-relaxed">
+                <strong className="text-red-600 dark:text-red-300">Warning:</strong> All current unsaved changes will be permanently lost, and all connected users will be forced to reload to sync the restored state.
+              </div>
+            </div>
+
+            <div className="px-5 py-4 border-t border-outline/50 bg-surface-base flex justify-end gap-2">
+              <button
+                className="px-4 py-2 rounded-md font-medium text-xs text-on-surface-variant hover:bg-surface-hover hover:text-on-surface transition-colors"
+                onClick={() => setRestoreSnapshotId(null)}
+              >
+                Cancel
+              </button>
+              <button
+                className="px-4 py-2 bg-accent-blue hover:bg-blue-600 text-white rounded-md font-medium text-xs shadow transition-colors flex items-center gap-1.5"
+                onClick={handleRestoreSnapshot}
+              >
+                <RotateCcw size={14} /> Restore Snapshot
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -2881,81 +3149,80 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
       {showSettingsModal && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-in fade-in duration-200">
           <div className="bg-surface-panel border border-outline-subtle w-full max-w-md max-h-[85vh] rounded-xl overflow-hidden shadow-2xl flex flex-col">
-            <div className="px-5 py-3.5 border-b border-outline-subtle flex items-center justify-between bg-[#121414]/60">
+            <div className="px-5 py-3.5 border-b border-outline-subtle flex items-center justify-between bg-surface-base">
               <div className="flex items-center gap-2">
-                <Settings size={18} className="text-accent-blue" />
-                <h2 className="text-text-base font-bold text-on-surface">Settings</h2>
+                <Settings size={16} className="text-accent-nebula" />
+                <h2 className="text-sm font-semibold text-on-surface">Settings</h2>
               </div>
               <button 
-                className="p-1 rounded-md text-on-surface-muted hover:bg-surface-elevated hover:text-on-surface transition-colors"
+                className="p-1 rounded-md text-on-surface-muted hover:bg-surface-hover hover:text-on-surface transition-colors cursor-pointer"
                 onClick={() => setShowSettingsModal(false)}
                 title="Close (Esc)"
               >
-                <X size={18} />
+                <X size={16} />
               </button>
             </div>
 
             {/* Tabs for Room Owner */}
             {role === 'Owner' && (
-              <div className="flex border-b border-outline-subtle bg-[#151617] px-5 pt-2">
+              <div className="flex border-b border-outline-subtle bg-surface-panel px-5 pt-2">
                 <button
                   type="button"
                   onClick={() => setSettingsTab('editor')}
-                  className={`pb-2 px-3 text-xs font-semibold border-b-2 transition-colors flex items-center gap-1.5 ${
+                  className={`pb-2 px-3 text-xs font-medium border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${
                     settingsTab === 'editor'
-                      ? 'border-accent-blue text-accent-blue'
+                      ? 'border-accent-nebula text-on-surface'
                       : 'border-transparent text-on-surface-muted hover:text-on-surface'
                   }`}
                 >
-                  <Type size={14} /> Editor Preferences
+                  <Type size={13} /> Editor
                 </button>
                 <button
                   type="button"
                   onClick={() => setSettingsTab('room')}
-                  className={`pb-2 px-3 text-xs font-semibold border-b-2 transition-colors flex items-center gap-1.5 ${
+                  className={`pb-2 px-3 text-xs font-medium border-b-2 transition-colors flex items-center gap-1.5 cursor-pointer ${
                     settingsTab === 'room'
-                      ? 'border-accent-blue text-accent-blue'
+                      ? 'border-accent-nebula text-on-surface'
                       : 'border-transparent text-on-surface-muted hover:text-on-surface'
                   }`}
                 >
-                  <Lock size={14} /> Room Management
+                  <Lock size={13} /> Workspace
                 </button>
               </div>
             )}
             
             <div className="p-5 flex flex-col gap-4 overflow-y-auto">
-              {/* Tab 1: Editor Preferences (FR-26) */}
+              {/* Tab 1: Editor Preferences */}
               {(settingsTab === 'editor' || role !== 'Owner') && (
                 <div className="flex flex-col gap-4">
                   <div>
                     <div className="flex items-center justify-between mb-1">
-                      <label className="text-xs font-semibold text-on-surface uppercase tracking-wider flex items-center gap-1.5">
-                        <Type size={14} className="text-accent-blue" />
-                        Editor Font Size
+                      <label className="text-xs font-medium text-on-surface flex items-center gap-1.5">
+                        <Type size={14} className="text-accent-nebula" />
+                        Editor font size
                       </label>
                       <div className="flex items-center gap-2">
                         {fontSizeSuccess && (
-                          <span className="text-[11px] text-accent-green font-medium animate-fade-in">
-                            Saved!
+                          <span className="text-[11px] text-accent-green font-medium">
+                            Saved
                           </span>
                         )}
-                        <span className="px-2 py-0.5 rounded bg-accent-blue/15 border border-accent-blue/30 text-accent-blue font-mono font-bold text-xs">
+                        <span className="px-2 py-0.5 rounded bg-surface-elevated border border-outline-subtle text-on-surface font-code text-xs">
                           {editorFontSize}px
                         </span>
                       </div>
                     </div>
                     <p className="text-[11px] text-on-surface-muted mb-3">
-                      Adjust your Monaco editor code size. Setting persists automatically to your profile.
+                      Adjust code editor font size. Saved automatically to your account.
                     </p>
 
-                    {/* Stepper + Slider */}
-                    <div className="flex items-center gap-3 bg-[#121414] p-3 rounded-lg border border-[#2b2b2b]">
+                    <div className="flex items-center gap-3 bg-surface-elevated p-3 rounded-lg border border-outline-subtle">
                       <button
                         type="button"
                         onClick={() => handleFontSizeChange(editorFontSize - 1)}
                         disabled={editorFontSize <= 10 || fontSizeSaving}
-                        className="w-8 h-8 rounded-md bg-surface-hover hover:bg-[#2e3032] disabled:opacity-30 disabled:hover:bg-surface-hover text-on-surface flex items-center justify-center transition-colors shadow-sm"
-                        title="Decrease font size (-1px)"
+                        className="w-8 h-8 rounded-md bg-surface-hover hover:bg-surface-active disabled:opacity-30 text-on-surface flex items-center justify-center transition-colors cursor-pointer"
+                        title="Decrease font size"
                       >
                         <Minus size={14} />
                       </button>
@@ -2967,58 +3234,48 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
                         step={1}
                         value={editorFontSize}
                         onChange={(e) => handleFontSizeChange(Number(e.target.value))}
-                        className="flex-1 accent-accent-blue cursor-pointer h-1.5 bg-[#2b2b2b] rounded-lg"
+                        className="flex-1 accent-accent-nebula cursor-pointer h-1.5 bg-surface-hover rounded-lg"
                       />
 
                       <button
                         type="button"
                         onClick={() => handleFontSizeChange(editorFontSize + 1)}
                         disabled={editorFontSize >= 32 || fontSizeSaving}
-                        className="w-8 h-8 rounded-md bg-surface-hover hover:bg-[#2e3032] disabled:opacity-30 disabled:hover:bg-surface-hover text-on-surface flex items-center justify-center transition-colors shadow-sm"
-                        title="Increase font size (+1px)"
+                        className="w-8 h-8 rounded-md bg-surface-hover hover:bg-surface-active disabled:opacity-30 text-on-surface flex items-center justify-center transition-colors cursor-pointer"
+                        title="Increase font size"
                       >
                         <Plus size={14} />
                       </button>
                     </div>
 
-                    {/* Quick Preset Chips */}
                     <div className="flex items-center gap-1.5 mt-2.5 flex-wrap">
-                      <span className="text-[11px] text-on-surface-muted mr-1">Presets:</span>
-                      {[
-                        { label: '12px', val: 12 },
-                        { label: '14px (Default)', val: 14 },
-                        { label: '16px', val: 16 },
-                        { label: '18px', val: 18 },
-                        { label: '20px', val: 20 },
-                        { label: '24px', val: 24 }
-                      ].map((preset) => (
+                      {[12, 14, 16, 18, 20, 24].map((val) => (
                         <button
-                          key={preset.val}
+                          key={val}
                           type="button"
-                          onClick={() => handleFontSizeChange(preset.val)}
-                          className={`px-2.5 py-1 rounded text-[11px] font-medium transition-all ${
-                            editorFontSize === preset.val
-                              ? 'bg-accent-blue text-white shadow-sm'
-                              : 'bg-[#1e2022] hover:bg-[#26282b] text-on-surface-muted hover:text-on-surface border border-outline-subtle'
+                          onClick={() => handleFontSizeChange(val)}
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                            editorFontSize === val
+                              ? 'btn-cta'
+                              : 'bg-surface-elevated hover:bg-surface-hover text-on-surface-muted hover:text-on-surface border border-outline-subtle'
                           }`}
                         >
-                          {preset.label}
+                          {val}px
                         </button>
                       ))}
                     </div>
 
-                    {/* Live Preview Box */}
-                    <div className="mt-4 p-3 rounded-lg bg-[#121414] border border-[#2b2b2b] overflow-hidden">
-                      <div className="text-[10px] uppercase font-semibold text-on-surface-muted mb-1.5 flex items-center justify-between">
-                        <span>Live Code Preview</span>
-                        <span className="font-mono text-accent-blue">{editorFontSize}px</span>
+                    <div className="mt-4 p-3 rounded-lg bg-surface-elevated border border-outline-subtle overflow-hidden">
+                      <div className="text-[10px] uppercase font-medium text-on-surface-muted mb-1.5 flex items-center justify-between">
+                        <span>Preview</span>
+                        <span className="font-code">{editorFontSize}px</span>
                       </div>
                       <pre
-                        className="font-mono text-on-surface leading-relaxed select-none overflow-x-auto custom-scrollbar p-2 rounded bg-[#0d0e0f]"
+                        className="font-code text-on-surface leading-relaxed select-none overflow-x-auto p-2.5 rounded-md bg-surface"
                         style={{ fontSize: `${editorFontSize}px`, fontFamily: MONOSPACE_FONT_STACK }}
                       >
-                        <span className="text-purple-400">function</span> <span className="text-blue-400">calculateMetrics</span>(<span>items</span>) &#123;{'\n'}
-                        {'  '}<span className="text-purple-400">return</span> items.<span className="text-blue-400">map</span>(<span>x</span> =&gt; x * <span className="text-amber-400">2</span>);{'\n'}
+                        <span className="text-[#a78bfa]">function</span> <span className="text-[#38bdf8]">calculate</span>(<span>items</span>) &#123;{'\n'}
+                        {'  '}<span className="text-[#a78bfa]">return</span> items.<span className="text-[#38bdf8]">map</span>(<span>x</span> =&gt; x * <span className="text-accent-green">2</span>);{'\n'}
                         &#125;
                       </pre>
                     </div>
@@ -3277,13 +3534,13 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
                 Return to Dashboard
               </button>
               <button
-                className="w-full px-4 py-2 bg-[#2d3139] hover:bg-[#3d424d] text-on-surface rounded-md text-text-sm font-medium transition-colors"
+                className="w-full px-4 py-2 bg-surface-elevated hover:bg-surface-hover border border-outline text-on-surface rounded-lg text-xs font-medium transition-colors cursor-pointer"
                 onClick={() => {
                   setShowCapacityModal(false);
                   window.location.reload();
                 }}
               >
-                Retry Connection
+                Retry connection
               </button>
             </div>
           </div>

@@ -2,51 +2,53 @@
  * @fileoverview Main Application Root Component (App.jsx).
  *
  * Coordinates top-level authentication bootstrapping, session refresh listeners (NFR-13),
- * global route state (AuthView, DashboardView, WorkspaceView), URL parameter deep-linking,
- * global error notifications, and document theme synchronization (FR-24).
+ * global route state (LandingView, AuthView, DashboardView, WorkspaceView),
+ * URL parameter deep-linking, global error notifications, and theme synchronization (FR-24).
  *
  * @module App
  */
 
 import React, { useState, useEffect } from 'react';
+import LandingView from './components/LandingView';
 import AuthView from './components/AuthView';
 import DashboardView from './components/DashboardView';
 import WorkspaceView from './components/WorkspaceView';
+import CollideLogo from './components/CollideLogo';
 import { getProfile, getToken, setToken, refreshSession } from './services/api';
 
-/**
- * Root React component for CollabIDE.
- *
- * Manages user authentication lifecycle, view transitions between login,
- * dashboard, and workspace views, and document-level theme classes.
- *
- * @returns {React.ReactElement} The active view hierarchy.
- */
 export default function App() {
   const [user, setUser] = useState(null);
   const [roomUuid, setRoomUuid] = useState(null);
   const [resetToken, setResetToken] = useState(null);
+  const [unauthView, setUnauthView] = useState('landing'); // 'landing' | 'auth'
+  const [authInitialTab, setAuthInitialTab] = useState('signin'); // 'signin' | 'signup'
   const [loading, setLoading] = useState(true);
   const [globalError, setGlobalError] = useState(null);
 
-  // Check URL parameters to automatically drop user into room workspace or reset password
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const roomParam = params.get('room');
     if (roomParam) {
       setRoomUuid(roomParam);
+      setUnauthView('auth');
     }
 
     const resetParam = params.get('resetToken') || params.get('token');
     if (resetParam) {
       setResetToken(resetParam);
+      setUnauthView('auth');
+    }
+
+    const authParam = params.get('auth');
+    if (authParam === 'signin' || authParam === 'signup') {
+      setAuthInitialTab(authParam);
+      setUnauthView('auth');
     }
 
     async function checkAuth() {
       try {
         let token = getToken();
         if (!token) {
-          // Attempt to bootstrap from HttpOnly cookie
           token = await refreshSession();
         }
 
@@ -54,8 +56,7 @@ export default function App() {
           const profile = await getProfile();
           setUser(profile);
         }
-      } catch (e) {
-        // Token expired or invalid
+      } catch {
         setToken(null);
       } finally {
         setLoading(false);
@@ -63,10 +64,10 @@ export default function App() {
     }
     checkAuth();
 
-    // Listen for refresh expiration events (NFR-13)
     const handleAuthExpired = () => {
       setUser(null);
       setRoomUuid(null);
+      setUnauthView('auth');
     };
     window.addEventListener('auth-expired', handleAuthExpired);
 
@@ -84,19 +85,19 @@ export default function App() {
 
   // Synchronize document theme class for full web UI theming (FR-24)
   useEffect(() => {
-    // Prioritize localStorage to remember choices across refresh and logout
     let activeTheme = localStorage.getItem('collabide_theme');
     if (!activeTheme) {
       activeTheme = user?.theme || 'vs-dark';
       localStorage.setItem('collabide_theme', activeTheme);
     }
 
-    const currentTheme = document.documentElement.getAttribute('data-theme') || 'vs-dark';
-    if (currentTheme !== activeTheme) {
+    const currentTheme = document.documentElement.getAttribute('data-theme') || 'dark';
+    const nextAttr = activeTheme === 'light' ? 'light' : 'dark';
+    if (currentTheme !== nextAttr) {
       document.documentElement.classList.add('theme-transition');
       setTimeout(() => {
         document.documentElement.classList.remove('theme-transition');
-      }, 300);
+      }, 280);
     }
 
     const isLight = activeTheme === 'light';
@@ -110,7 +111,6 @@ export default function App() {
       document.documentElement.setAttribute('data-theme', 'dark');
     }
 
-    // Sync choice to backend if logged in and differs
     if (user && user.theme !== activeTheme) {
       import('./services/api').then(({ updateProfile }) => {
         updateProfile({ theme: activeTheme }).catch(console.error);
@@ -118,79 +118,72 @@ export default function App() {
     }
   }, [user?.theme]);
 
-  /**
-   * Sets authenticated user in root state upon successful login or registration.
-   *
-   * @param {Object} authenticatedUser - Authenticated user profile.
-   */
   const handleAuthSuccess = (authenticatedUser) => {
     setUser(authenticatedUser);
   };
 
-  /**
-   * Navigates the application into the specified room workspace.
-   * Synchronizes URL query parameters to support link sharing and page reloads.
-   *
-   * @param {string} uuid - Room UUID identifier.
-   */
   const handleRoomSelect = (uuid) => {
     setRoomUuid(uuid);
-    // Sync room ID to URL parameters so page refreshes persist the room workspace session
     const newUrl = `${window.location.origin}${window.location.pathname}?room=${uuid}`;
     window.history.pushState({ path: newUrl }, '', newUrl);
   };
 
-  /**
-   * Navigates back from a room workspace to the main dashboard and clears URL params.
-   */
   const handleBackToDashboard = () => {
     setRoomUuid(null);
-    // Clear URL parameters
     const cleanUrl = `${window.location.origin}${window.location.pathname}`;
     window.history.pushState({ path: cleanUrl }, '', cleanUrl);
   };
 
-  /**
-   * Merges partial profile updates into active user state.
-   *
-   * @param {Object} updatedUser - Updated user properties.
-   */
   const handleUserUpdate = (updatedUser) => {
     setUser((prev) => (prev ? { ...prev, ...updatedUser } : updatedUser));
   };
 
-  /**
-   * Clears user session and navigates to the login screen.
-   */
   const handleLogout = () => {
     setUser(null);
     setRoomUuid(null);
+    setUnauthView('landing');
     handleBackToDashboard();
+  };
+
+  const handleOpenAuth = (tab = 'signin') => {
+    setAuthInitialTab(tab);
+    setUnauthView('auth');
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const handleBackToLanding = () => {
+    setUnauthView('landing');
+    const cleanUrl = `${window.location.origin}${window.location.pathname}`;
+    window.history.replaceState({}, '', cleanUrl);
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const renderContent = () => {
     if (loading) {
       return (
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            minHeight: '100vh',
-            background: 'var(--bg)',
-            color: 'var(--text)',
-          }}
-        >
-          <div style={{ fontSize: '18px', fontWeight: '500' }}>Loading CollabIDE Workspace...</div>
+        <div className="min-h-screen w-full flex flex-col items-center justify-center gap-4 bg-[#04040a] text-[#f1f4ff]">
+          <CollideLogo size={22} />
+          <div className="w-5 h-5 rounded-full border-2 border-[#7b5cff] border-t-transparent animate-spin" />
         </div>
       );
     }
 
     if (!user) {
+      if (unauthView === 'landing' && !resetToken && !roomUuid) {
+        return (
+          <LandingView
+            onStartCoding={() => handleOpenAuth('signup')}
+            onSignIn={() => handleOpenAuth('signin')}
+          />
+        );
+      }
+
       return (
         <AuthView
           onAuthSuccess={handleAuthSuccess}
+          initialTab={authInitialTab}
           initialResetToken={resetToken}
+          onBackToLanding={!resetToken ? handleBackToLanding : undefined}
           onClearResetToken={() => {
             setResetToken(null);
             const cleanUrl = `${window.location.origin}${window.location.pathname}`;
@@ -224,12 +217,12 @@ export default function App() {
 
   return (
     <>
-      {globalError && (
-        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[9999] px-4 py-2 bg-red-950/90 border border-accent-red text-accent-red text-sm font-medium rounded-md shadow-lg flex items-center gap-2 animate-in slide-in-from-top-4">
-          <span className="material-symbols-outlined text-[18px]">error</span>
-          {globalError}
+      {globalError ? (
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[9999] px-4 py-2.5 bg-[#1a0b10]/95 border border-accent-red/40 text-accent-red text-xs font-medium rounded-lg shadow-2xl backdrop-blur-md flex items-center gap-2">
+          <span className="material-symbols-outlined text-[16px]">error</span>
+          <span>{globalError}</span>
         </div>
-      )}
+      ) : null}
       {renderContent()}
     </>
   );
