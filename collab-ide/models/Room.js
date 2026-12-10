@@ -100,6 +100,11 @@ const roomSchema = new mongoose.Schema(
       type: Buffer,
       default: null,
     },
+    // Highest RoomDelta sequence compacted into `ydocState` (NFR-59.2, NFR-59.3)
+    snapshotSeq: {
+      type: Number,
+      default: 0,
+    },
     // Historical snapshots of the Yjs state (FR-38)
     snapshots: [snapshotSchema],
     // Last 20 execution results for this room (NFR-37 compliant — capped in route handler)

@@ -261,6 +261,9 @@ async function runTest() {
   // ----------------------------------------------------------------------------
   console.log('\n⏳ Phase 5: Awaiting clean process exit...');
   const exitCode = await new Promise((resolve) => {
+    if (child.exitCode !== null) {
+      return resolve(child.exitCode);
+    }
     child.on('exit', (code) => {
       resolve(code);
     });

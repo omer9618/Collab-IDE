@@ -13,6 +13,7 @@
 const express = require('express');
 const crypto = require('crypto');
 const Room = require('../models/Room');
+const RoomDelta = require('../models/RoomDelta');
 const User = require('../models/User');
 const { protect } = require('../middleware/auth');
 const { apiLimiter } = require('../middleware/rateLimiter');
@@ -806,12 +807,17 @@ router.post('/:uuid/snapshots/:snapshotId/restore', protect, apiLimiter, async (
       return res.status(404).json({ message: 'Snapshot not found.' });
     }
 
-    // Overwrite the current ydocState with the snapshot's ydocState
+    // Overwrite the current ydocState with the snapshot's ydocState and clear superseded deltas (NFR-59)
     room.ydocState = snapshot.ydocState;
+    room.snapshotSeq = 0;
     await room.save();
+    await RoomDelta.deleteMany({ roomUuid: req.params.uuid });
 
     // Kill the active room session in memory so it re-syncs from DB
     if (global.roomManager) {
+      if (global.roomManager.requestCoalescer) {
+        global.roomManager.requestCoalescer.forget(req.params.uuid);
+      }
       const session = global.roomManager.getRoom(req.params.uuid);
       if (session) {
         // Destroy the session, this closes all WebSockets with code 1001
@@ -852,6 +858,7 @@ router.delete('/:uuid', protect, apiLimiter, async (req, res) => {
       global.broadcastToRoom(room.uuid, JSON.stringify({ type: 'room_deleted' }));
     }
 
+    await RoomDelta.deleteMany({ roomUuid: room.uuid });
     await room.deleteOne();
 
     res.json({ message: 'Room deleted successfully' });
