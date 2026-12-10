@@ -1,10 +1,10 @@
-# CollabIDE — Phase 2 Exhaustive System Design Requirements (SRS v3.1)
+# CollabIDE — Phase 2 Exhaustive System Design Requirements (SRS v3.2)
 **Project:** CollabIDE (Commercial Multi-Tier & Self-Hostable Browser-Native Agentic IDE, Real-Time Communication Platform & 100k Concurrency Distributed System)  
 **Track:** Final Year Project (FYP), Production SaaS Cloud IDE & High-Scale Distributed Systems Architecture  
 **Degree:** Bachelor of Software Engineering (BSE) — Bahria University Karachi Campus  
 **Standard Compliance:** ISO/IEC/IEEE 29148:2018 (Systems and Software Engineering — Life Cycle Processes — Requirements Engineering)  
-**Revision:** v3.1 (Multi-Tier Commercial SaaS + Open-Core Self-Hosted Architecture + Managed AI Gateway + Local Companion Tunnel)  
-**Baseline Compatibility:** Extends Phase 1 SRS v1.2 (`FR-01`–`FR-57`, `NFR-01`–`NFR-55`) and supersedes Phase 2 SRS v2.0/v3.0 while explicitly evolving Phase 1 `BR-02`, `BR-05`, and `SC-03` for commercial multi-tier production software development.
+**Revision:** v3.2 (Multi-Tier Commercial SaaS + Open-Core Self-Hosted + Mobile Mission Control PWA Companion)  
+**Baseline Compatibility:** Extends Phase 1 SRS v1.2 (`FR-01`–`FR-57`, `NFR-01`–`NFR-55`) and supersedes Phase 2 SRS v2.0–v3.1 while explicitly evolving Phase 1 `BR-02`, `BR-05`, and `SC-03` for commercial multi-tier production software development.
 
 ### Revision History
 
@@ -14,6 +14,7 @@
 | **2.0** | October 2026 | System Architect | Phase 2 Distributed Scale Baseline: Dual-profile deployment (Hetzner Demo + AWS EKS 100k Benchmark), RS256 tickets, Envoy ring-hashing, binary Yjs, PTY terminal, LSP, Git UI, Port Preview (`SDR-01`–`SDR-05`, `FR-58`–`FR-62`, `NFR-56`, `NFR-58`–`NFR-62`). |
 | **3.0** | December 2026 | Principal Systems Architect | Complete architectural elevation into a **full-blown browser-native Agentic IDE**: full VS Code workbench parity (`FR-58`–`FR-69`), exhaustive Antigravity IDE + Antigravity 2.0 + Claude Code feature parity (`FR-70`–`FR-88`), technical & legal feasibility architecture for running unmodified `claude` CLI and `agy` CLI in the browser, hyperscale communication upgrades learned from Google Meet, Discord, and WhatsApp (`SDR-06`–`SDR-14`, `NFR-57`, `NFR-63`–`NFR-74`), Ghost-Key zero-exposure credential proxy, CRDT-to-POSIX reconciliation bridge, and complete 100k capacity/cost modeling. |
 | **3.1** | December 2026 | Principal Systems Architect | **Commercial Multi-Tier SaaS + Open-Core Architecture:** Relaxes Phase 1 teaching-only / zero-paid-services constraints (`BR-02`, `BR-05`, `SC-03`) for CollabIDE Cloud SaaS while preserving a self-hostable Community/FYP edition. Introduces Free / Pro / Team / Enterprise tiers, Managed Commercial AI Gateway with double-entry atomic credit ledger (`SDR-15`, `FR-89`), Hybrid Local Workstation Companion Tunnel `collabide-tunnel` (`SDR-16`, `FR-90`), Tier-Isolated Compute Pools & Entitlement Metering (`SDR-17`, `FR-91`), Anti-Abuse/Noisy-Neighbor NFRs (`NFR-75`–`NFR-76`), and full SaaS unit economics (`Section 10.4`). |
+| **3.2** | December 2026 | Principal Systems Architect | **Mobile & Tablet Mission Control Companion (`FR-92`, `NFR-77`):** Adds a touch-first responsive Mobile Mission Control & Inbox web/PWA surface (360px–1023px) with VAPID Web Push alerts, 1-tap `Proceed` / tool approval cards, voice dictation, unified diff review, WebAuthn biometric approval gate, and touch-enabled Chromium Browser Subagent handoff so developers can launch and steer cloud VM agents from their phone while away from their desktop. |
 
 ---
 
@@ -224,8 +225,9 @@ CollabIDE solves this permanently via `SDR-12`:
 | **FR-89** | Commercial AI | Zero-Setup Managed AI Credits, Latency/Cost Model Routing & Seamless Managed-to-BYOK Overflow | `SAAS` | Highest |
 | **FR-90** | Hybrid Compute | Local Workstation Companion Tunnel (`collabide-tunnel`) Setup, Device Manager & Hybrid Cloud/Local Switcher | `CORE` + `SAAS` | High |
 | **FR-91** | Multi-Tier SaaS | Multi-Tier Plan Management (Free/Pro/Team/Enterprise), Live Quota Dashboard, Seat Billing & Abuse Guards | `SAAS` | High |
+| **FR-92** | Mobile Companion | Responsive Mobile & Tablet Mission Control Companion (On-the-Go Steering, Inbox, Diffs, Touch Browser & VAPID Web Push) | `CORE` + `SAAS` | High |
 
-### 4.4 High-Scale Non-Functional Requirements (`NFR-56` – `NFR-76`)
+### 4.4 High-Scale Non-Functional Requirements (`NFR-56` – `NFR-77`)
 
 | Identifier | Category | Title | Delivery Tier | Priority |
 | :--- | :--- | :--- | :--- | :--- |
@@ -250,6 +252,7 @@ CollabIDE solves this permanently via `SDR-12`:
 | **NFR-74** | Compliance | Legal/ToS Compliance (Zero Consumer OAuth Pooling), Immutable Agent Audit Trails & Tenant Data Erasure | `CORE` + `ENTERPRISE` | Highest |
 | **NFR-75** | Multi-Tenancy | Strict Tier Compute Pool Isolation & Noisy-Neighbor SLA Protection (Free vs. Pro/Team/Enterprise) | `SAAS` + `ENTERPRISE` | Highest |
 | **NFR-76** | Billing / Abuse | Financial Ledger ACID Consistency, Idempotent Metering & Free-Tier Anti-Abuse / Anti-Cryptomining Controls | `SAAS` | Highest |
+| **NFR-77** | Mobile Perf/Push | Mobile Companion Lightweight Bundle (< 250KB gzip, Zero Monaco Load), VAPID Push SLA (< 5s) & Cellular Resume | `CORE` | High |
 
 ---
 
@@ -1848,7 +1851,39 @@ FR-91: Multi-Tier Subscription Management, Live Quota Dashboard & Billing Portal
 
 ---
 
-## 8. Granular Non-Functional Requirements & Engineering SLAs (NFR-56 – NFR-76)
+```
+================================================================================
+FR-92: Responsive Mobile & Tablet Mission Control Companion (On-the-Go PWA & Push)
+================================================================================
+```
+
+### 1. User Story
+*As a developer away from my home desktop computer, I want a fast, touch-optimized Mobile Mission Control & Inbox web companion (installable as an online PWA) so I can wake cloud VMs, prompt agents (`Native Core`, `claude`, `agy`), review & comment on Implementation Plans, tap `Proceed` or `Approve/Deny` on tool calls, inspect code diffs & terminal output, and handle mobile Browser login handoffs directly from my phone.*
+
+### 2. Granular Functional Breakdown
+* **FR-92.1 (Responsive Scope Separation — Mobile Shell vs. Desktop Workbench):**
+  - Full split-grid Monaco IDE workbench remains tailored to desktop & tablet landscape (`≥ 1024px` / `1280×720`, `NFR-55`).
+  - Mobile & portrait-tablet viewports (`360px – 1023px`) automatically mount a dedicated, touch-first **Mobile Mission Control Shell** (minimum 44×44px WCAG touch targets, iOS/Android safe-area insets) with 4 bottom navigation tabs:
+    1. **Inbox:** Action-required queue with 1-tap `Approve / Deny` tool permission cards, Implementation Plan `Proceed` gates, `ask_question` multiple-choice pickers, Browser login/CAPTCHA handoff alerts, and completed `/goal` / `/swarm` summaries.
+    2. **Chat:** Full streaming Agent Chat Canvas with bottom-sheet `@`-mention & `/` slash command pickers, **voice-to-text prompt dictation**, mobile camera/photo screenshot attachment, live Focus Pill, and collapsible Live Steps checklist.
+    3. **Review:** Touch-friendly Artifact reader (GFM Markdown, pinch-zoom Mermaid diagrams, KaTeX math, WebM recordings) with tap-to-comment inline feedback, vertical unified **Files Changed** diff viewer (Accept/Reject per file or hunk), quick read-only file inspector, and live auto-scrolling Terminal / Background Task log tail.
+    4. **Workspaces:** Switch repositories, wake/hibernate Cloud VMs with real-time boot status, manage paired `collabide-tunnel` workstations, and check live `/cost` & tier quotas.
+* **FR-92.2 (Online PWA Shell & VAPID Web Push Notifications):**
+  - Serves `manifest.json` + Push Service Worker (supporting Android Chrome & iOS Safari 16.4+ "Add to Home Screen") strictly for fast app-shell launch and **lock-screen Web Push alerts** (does not attempt offline local compilation).
+  - Control Plane dispatches encrypted VAPID Web Push alerts whenever an unattended background Cloud VM agent pauses for human input/approval, finishes a long task, hits an error, or approaches a spend threshold; tapping the notification deep-links directly to that exact conversation and approval card.
+* **FR-92.3 (Touch-Interactive Agent Browser Handoff):**
+  - Streams the Chromium CDP Browser Subagent canvas (`FR-75`) adaptively to mobile screens with touch tap, drag-scroll, pinch-zoom, and native mobile keyboard dispatch so users can complete 2FA or OAuth logins from their phone and hand control straight back to the agent.
+* **FR-92.4 (Biometric / WebAuthn High-Risk Approval Gate):**
+  - Optional FaceID / TouchID / Android Biometric (`WebAuthn` user-verification) check before approving destructive shell commands, production deploy hooks, or `always-proceed` switches from a mobile device.
+
+### 3. Acceptance Criteria
+* [ ] **AC-92.1:** Opening CollabIDE on a 390×844 mobile viewport loads the Mobile Mission Control shell without downloading Monaco Editor or Tree-sitter WASM chunks, achieving interactive render in **< 1.5s** on 4G.
+* [ ] **AC-92.2:** Starting a cloud agent task from a phone, locking the phone screen, and waiting for a `PreToolUse` approval triggers a lock-screen Web Push notification within **< 5 seconds**; tapping it opens the exact approval card where 1-tap `Approve` resumes the cloud VM agent immediately.
+* [ ] **AC-92.3:** Switching apps for 5 minutes on cellular network and returning resynchronizes missed agent events smoothly via `lastSeenEventId` delta catch-up without losing scroll position or duplicating chat messages.
+
+---
+
+## 8. Granular Non-Functional Requirements & Engineering SLAs (NFR-56 – NFR-77)
 
 ```
 ================================================================================
@@ -2020,7 +2055,7 @@ NFR-63 through NFR-74: Media QoS, Sandbox Security, AI Latency, Crypto & Governa
 * **NFR-71 (End-to-End Distributed Tracing — OpenTelemetry W3C TraceContext):**
   - Propagate `traceparent` headers across Browser -> Envoy -> Control Plane -> Realtime Pod -> Sandbox Gateway -> `collab-agentd` -> Ghost-Key Proxy -> Upstream LLM, enabling single-pane latency flamegraphs and per-workspace token/cost attribution.
 * **NFR-72 (Accessibility WCAG 2.1 AA, Cross-Origin Isolation & Browser Support):**
-  - Full keyboard-only operability across Workbench, Command Palette, Mission Control, Artifacts, and Terminals; ARIA live regions for agent status/chat/terminal screen readers; `prefers-reduced-motion` compliance; `Cross-Origin-Opener-Policy: same-origin` & `Cross-Origin-Embedder-Policy: credentialless` headers where `SharedArrayBuffer` (WASM workers / AudioWorklets) is required; tested on latest Chrome, Edge, Firefox, and Safari desktop browsers at ≥ 1280×720 (`NFR-54`, `NFR-55`).
+  - Full keyboard-only operability across Workbench, Command Palette, Mission Control, Artifacts, and Terminals; ARIA live regions for agent status/chat/terminal screen readers; `prefers-reduced-motion` compliance; `Cross-Origin-Opener-Policy: same-origin` & `Cross-Origin-Embedder-Policy: credentialless` headers where `SharedArrayBuffer` (WASM workers / AudioWorklets) is required; desktop Workbench verified on Chrome, Edge, Firefox, and Safari at ≥ 1280×720 (`NFR-54`, `NFR-55`); Mobile Mission Control Companion (`FR-92`) verified on iOS Safari 16.4+ and Android Chrome at 360px–1023px.
 * **NFR-73 (Dual-Profile Resource & Cost Envelope):**
   - Profile A Core: **< 3.5GB RAM** on single VM; Profile A Full Agentic (LSP + Chromium + CLI): **< 7.2GB RAM** on single 8GB Hetzner CPX31.
   - Profile B 100k WebSocket Simulation (1 hour on AWS EKS Spot): **< \$5.00 USD** (detailed math in Section 10).
@@ -2031,6 +2066,10 @@ NFR-63 through NFR-74: Media QoS, Sandbox Security, AI Latency, Crypto & Governa
 * **NFR-76 (Financial Ledger ACID Consistency, Idempotent Metering & Anti-Abuse Controls):**
   - Double-entry credit ledger (`SDR-15`) MUST guarantee zero negative balances and 100% idempotency on retried usage/Stripe webhook events (`idempotencyKey` unique index).
   - **Free-Tier Anti-Abuse & Anti-Cryptomining Defense:** Mandatory email + GitHub/phone/risk-score verification before provisioning cloud Free-tier compute (Local Companion Tunnel remains frictionless); eBPF/cgroup telemetry automatically flags sustained >95% CPU + stratum/mining-pool DNS/TLS patterns or port-scanning bursts inside Free sandboxes, suspending abusive containers within 30 seconds and logging forensic evidence.
+* **NFR-77 (Mobile Mission Control Performance, Push SLA & Cellular Resilience — `FR-92`):**
+  - Route-level code splitting MUST keep the initial Mobile Mission Control JavaScript bundle **< 250KB gzipped** (strictly excluding Monaco Editor, LSP clients, and xterm WebGL chunks until/unless desktop workbench loads).
+  - VAPID Web Push delivery latency from `collab-agentd` approval pause to client push gateway dispatch MUST be **< 5 seconds P95**.
+  - Backgrounded mobile tabs resuming from iOS/Android OS suspension MUST silently refresh tickets and delta-sync missed `transcript.jsonl` / Snowflake chat events in **< 800ms** on 4G without forcing a full page reload.
 
 ---
 
@@ -2040,8 +2079,8 @@ NFR-63 through NFR-74: Media QoS, Sandbox Security, AI Latency, Crypto & Governa
 
 ```mermaid
 flowchart TD
-    subgraph ClientTier["1. Zero-Install Browser Client & Load Tier"]
-        Browser["Browser Workbench (React 19 + Monaco Piece Tree + WebGL2 xterm.js + Yjs + WebWorker ExtHost + Mission Control + SFrame Media)"]
+    subgraph ClientTier["1. Zero-Install Browser Client, Mobile PWA & Load Tier"]
+        Browser["Desktop Workbench (Monaco Piece Tree + WebGL2 xterm + Yjs + Mission Control + SFrame Media) & Mobile Mission Control PWA (360px+, Web Push)"]
         K6["Distributed k6 / Rust Load Fleet (10-12 Spot Nodes, Multi-IP, 100k Virtual Users)"]
     end
 
@@ -2312,7 +2351,7 @@ By combining **15-minute Firecracker auto-hibernation** (`NFR-66`), **Local Comp
 | **Sprint 3** | **Full VS Code Workbench & Decoupled Sandbox Core** | `SDR-03`, `SDR-05`, `SDR-06`, `SDR-10`, `FR-58`–`FR-64`, `NFR-56`, `NFR-57` | Split grid workbench, virtualized 50k file tree, `vfs-crdt-bridge`, WebGL2 OSC 633 PTY terminals, LSP (`tsserver`/`pyright`), full Git UI/3-way merge, ripgrep search, live port preview, `docker-compose.demo.yml`. |
 | **Sprint 4** | **Debugging, Extensions & Governance** | `FR-65`, `FR-66`, `FR-67`, `FR-69` | Visual DAP debugger (`launch.json`), OpenVSX marketplace with Web Worker + Remote Extension Hosts, Test Explorer, Room Leader capability bitmask & Exam Mode. |
 | **Sprint 5** | **Ghost-Key Proxy, Native Agent Core & Editor AI** | `SDR-11`, `SDR-12`, `FR-70`–`FR-72`, `FR-86`, `FR-87`, `NFR-67`, `NFR-68` | Zero-exposure Ghost-Key Egress Proxy, Antigravity Tab/Supercomplete/Jump/Import, `Ctrl+I` Inline Command, Code Lenses, Sidebar Chat/Planning Mode, `@`-mentions, Checkpoints/Rewind, `/compact`. |
-| **Sprint 6** | **Mission Control, Artifacts, Browser Subagent & `claude`/`agy` CLIs** | `SDR-13`, `SDR-14`, `FR-73`–`FR-76`, `NFR-69`, `NFR-74` | Antigravity 2.0 Mission Control + Auxiliary Pane, Structured Artifacts w/ inline comments + `Proceed` + Generative UI, Chromium CDP Browser Subagent w/ human handoff, unmodified `claude` & `agy` CLI execution (PTY + `stream-json`/ACP). |
+| **Sprint 6** | **Mission Control, Mobile PWA, Artifacts, Browser Agent & CLIs** | `SDR-13`, `SDR-14`, `FR-73`–`FR-76`, `FR-92`, `NFR-69`, `NFR-74`, `NFR-77` | Antigravity 2.0 Mission Control + Auxiliary Pane, Mobile Mission Control PWA + VAPID Push (`<250KB` split bundle), Structured Artifacts w/ inline comments + `Proceed` + Generative UI, Chromium CDP Browser Subagent w/ touch/desktop handoff, unmodified `claude` & `agy` CLI execution (PTY + `stream-json`/ACP). |
 | **Sprint 7** | **Multi-Agent Orchestration, Customizations & Local Tunnel** | `SDR-16`, `FR-77`–`FR-85`, `FR-88`, `FR-90` | Subagents (`inherit\|share\|branch`), `/swarm` + Swarm Overview, `run_workflow` DAGs, Rules (`AGENTS.md`/`CLAUDE.md`/`GEMINI.md`), Skills, Plugins/Accounts/MCP Apps, `hooks.json`, MCP Hub, Cron/Sidecars, KIs, `collabide-tunnel` local workstation bridge. |
 | **Sprint 8** | **Multi-Tier SaaS Engine, EKS 100k Benchmark & Firecracker** | `SDR-03`, `SDR-05` (Firecracker), `SDR-15`, `SDR-17`, `FR-89`, `FR-91`, `NFR-60`, `NFR-62`, `NFR-65`, `NFR-66`, `NFR-71`, `NFR-73`, `NFR-75`, `NFR-76` | Managed Commercial AI Gateway + double-entry credit ledger, tier-isolated compute pools, Stripe usage metering (with `self_hosted` bypass), full AWS EKS Spot 100k concurrency run (30+ min plateau, P99 < 50ms, < \$5/hr), chaos pod-kill verification & Grafana report export. |
 
@@ -2326,7 +2365,7 @@ By combining **15-minute Firecracker auto-hibernation** (`NFR-66`), **Local Comp
 | **2. CRDT-POSIX Fuzz Suite** | `test/fuzz/` | 10,000 randomized concurrent interleavings of Monaco Yjs edits + external sandbox POSIX writes (`claude`/`git`/`prettier`) asserting byte-identical convergence, zero lost human keystrokes, and zero echo loops (`NFR-69`). |
 | **3. Integration Suite** | `test/integration/` | Profile A `docker-compose.demo.yml` full boot check; PTY OSC 633 markers; LSP completion/hover/rename; DAP breakpoint stepping; OpenVSX Web Worker + Remote Host isolation; LiveKit SFU token & SFrame E2EE toggle; `claude -p --output-format stream-json` & `agy` ACP adapter contract tests; Shadow-git `/rewind` restoration. |
 | **4. Security & Red-Team Suite** | `test/security/` | Prompt-injection RCE simulations attempting `env` dump, `/proc/*/environ` read, `169.254.169.254` IMDS curl, DNS-rebinding SSRF, fork bombs, zip-slip traversal, cross-sandbox probing, Viewer write-frame injection, and consumer-OAuth sharing blocks (`NFR-65`, `NFR-68`, `NFR-74`). |
-| **5. Browser E2E Suite** | `test/e2e/` | Playwright multi-browser tests verifying split workbench, virtualized 50k file tree DOM cap (≤ 100 nodes), Artifact inline commenting + `Proceed` gate, Browser Subagent CDP screencast + human handoff pause, and WCAG 2.1 AA keyboard navigation (`NFR-72`). |
+| **5. Browser E2E Suite** | `test/e2e/` | Playwright multi-browser & mobile-viewport (390×844) tests verifying split desktop workbench, Mobile Mission Control bundle isolation (`<250KB`, 0 Monaco chunks), virtualized 50k file tree DOM cap (≤ 100 nodes), Artifact inline commenting + `Proceed` gate, Browser Subagent CDP screencast + human handoff pause, and WCAG 2.1 AA keyboard/touch navigation (`NFR-72`, `NFR-77`). |
 | **6. Chaos & 100k Load Suite** | `test/load/` & `test/chaos/` | Distributed k6 100,000-VU script (`k6_100k_websocket_runner.js`); Envoy ring-hash distribution balance; 25% pod-kill reconnect storm; Redis temporary partition recovery; Benchmark Run B (100 active sandboxes + 500 SFU media peers); automated Grafana PNG/JSON report export. |
 
 ---
@@ -2348,4 +2387,4 @@ By combining **15-minute Firecracker auto-hibernation** (`NFR-66`), **Local Comp
 
 ---
 
-*End of CollabIDE Phase 2 Exhaustive System Design Requirements Specification (SRS v3.1 — ISO/IEC/IEEE 29148:2018)*
+*End of CollabIDE Phase 2 Exhaustive System Design Requirements Specification (SRS v3.2 — ISO/IEC/IEEE 29148:2018)*
