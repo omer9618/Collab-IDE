@@ -24,7 +24,7 @@ import {
   restoreRoomSnapshot,
   requestRoomTicket,
 } from '../services/api';
-import { createTicketWebSocketClass } from '../services/realtimeClient';
+import { createV3BinaryYjsWebSocketClass, WS_SLOW_CONSUMER_CODE } from '../services/realtimeClient';
 import {
   MONOSPACE_FONT_STACK,
   formatShortcut,
@@ -620,15 +620,44 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
           ? `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/ws` 
           : (import.meta.env.VITE_WS_BACKEND_URL ? import.meta.env.VITE_WS_BACKEND_URL : `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/ws`));
 
-    // SDR-01: Negotiate short-lived 60s EdDSA/RS256 ticket via Control Plane and transmit
-    // through Sec-WebSocket-Protocol (`collabide.v3, ticket.<JWT>`) — zero JWTs in URL logs.
-    // Query carries only `?roomId=` for deterministic Envoy ring-hash affinity (SDR-02).
-    const TicketWebSocket = createTicketWebSocketClass({
+    // SDR-01 + ARCH-01 + NFR-58: Negotiate short-lived 60s EdDSA/RS256 ticket via Control Plane,
+    // transmit over Sec-WebSocket-Protocol (`collabide.v3, ticket.<JWT>`), and run 100% pure binary
+    // 9-byte multiplexed framing on `/ws/v3?roomId=` (`perMessageDeflate: false`, <=15 Hz awareness,
+    // >64KB Class 3 shedding, zero JSON on the typing hot path).
+    let providerInstance = null;
+
+    const handleControlEvent = (data) => {
+      if (!data || typeof data !== 'object') return;
+      if (data.type === 'error' && (data.code === 'ROOM_CAPACITY_EXCEEDED' || (typeof data.message === 'string' && data.message.includes('capacity')))) {
+        console.warn('[WS] Room capacity exceeded:', data.message);
+        if (providerInstance) {
+          providerInstance.shouldConnect = false;
+          providerInstance.disconnect();
+        }
+        setCapacityErrorMessage(data.message || 'Room capacity exceeded (maximum 20 connections per room).');
+        setShowCapacityModal(true);
+      } else if (data.type === 'role_update') {
+        setRole(data.role);
+      } else if (data.type === 'room_closed') {
+        setRoom((prev) => prev ? { ...prev, isClosed: true } : prev);
+        leaveVoice(); // kick out of voice
+      } else if (data.type === 'room_opened') {
+        setRoom((prev) => prev ? { ...prev, isClosed: false } : prev);
+      } else if (data.type === 'room_deleted') {
+        setShowRoomDeletedModal(true);
+      }
+    };
+
+    const TicketWebSocket = createV3BinaryYjsWebSocketClass({
       roomUuid,
       fetchTicket: requestRoomTicket,
+      onControlEvent: handleControlEvent,
+      onSlowConsumer: () => {
+        showToast('Network congestion detected — reconnecting workspace sync…', 'info');
+      },
     });
 
-    const providerInstance = new WebsocketProvider(wsUrl, roomUuid, yDocInstance, {
+    providerInstance = new WebsocketProvider(wsUrl, roomUuid, yDocInstance, {
       params: { roomId: roomUuid },
       WebSocketPolyfill: TicketWebSocket,
       maxBackoffTime: 30000, // NFR-07: max 30s backoff for CRDT sync
@@ -653,40 +682,12 @@ export default function WorkspaceView({ roomUuid, user, onBack, onRoomSelect, on
     providerInstance.on('status', ({ status }) => {
       setIsSyncing(status !== 'connected');
       setSyncStatus(status === 'connected' ? 'Synced' : 'Connecting…');
-      if (status === 'connected' && providerInstance.ws) {
-        providerInstance.ws.addEventListener('message', (event) => {
-          try {
-            if (typeof event.data === 'string') {
-              const data = JSON.parse(event.data);
-              if (data.type === 'error' && (data.code === 'ROOM_CAPACITY_EXCEEDED' || (typeof data.message === 'string' && data.message.includes('capacity')))) {
-                console.warn('[WS] Room capacity exceeded:', data.message);
-                providerInstance.shouldConnect = false;
-                providerInstance.disconnect();
-                setCapacityErrorMessage(data.message || 'Room capacity exceeded (maximum 20 connections per room).');
-                setShowCapacityModal(true);
-              } else if (data.type === 'role_update') {
-                console.log('[WS] Received role_update:', data.role);
-                setRole(data.role);
-              } else if (data.type === 'room_closed') {
-                console.log('[WS] Room closed by owner');
-                setRoom((prev) => prev ? { ...prev, isClosed: true } : prev);
-                leaveVoice(); // kick out of voice
-              } else if (data.type === 'room_opened') {
-                console.log('[WS] Room opened by owner');
-                setRoom((prev) => prev ? { ...prev, isClosed: false } : prev);
-              } else if (data.type === 'room_deleted') {
-                console.log('[WS] Room deleted by owner');
-                setShowRoomDeletedModal(true);
-              }
-            }
-          } catch (e) {
-            // ignore
-          }
-        });
-      }
     });
 
-    const handleConnectionClose = (event, ws) => {
+    const handleConnectionClose = (event) => {
+      if (event && event.code === WS_SLOW_CONSUMER_CODE) {
+        return; // y-websocket automatically reconnects with a fresh ticket
+      }
       if (event && (event.code === 1008 || (typeof event.reason === 'string' && (event.reason.includes('capacity') || event.reason.includes('limit'))))) {
         console.warn('[WS] Connection closed due to room capacity:', event.reason);
         providerInstance.shouldConnect = false;

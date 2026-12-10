@@ -59,6 +59,14 @@ class WireTelemetry {
     this.activeV3Sockets = 0;
     this.totalV3Connections = 0;
 
+    // NFR-58 backpressure, coalescing & cold snapshot compression telemetry
+    this.slowConsumerTerminations = 0;
+    this.awarenessCoalesced = 0;
+    this.flowControlPauses = 0;
+    this.snapshotCompressions = { zstd: 0, gzip: 0, none: 0 };
+    this.snapshotRawBytesTotal = 0;
+    this.snapshotStoredBytesTotal = 0;
+
     // Fixed-size histogram buckets for `collab_sync_roundtrip_latency_ms`
     this.rttBucketCounts = new Float64Array(RTT_HISTOGRAM_BUCKETS_MS.length + 1); // last slot = +Inf
     this.rttSumMs = 0;
@@ -149,6 +157,41 @@ class WireTelemetry {
     const safeReason = this._safeReason(reason);
     const key = `${safeCh}|${safeReason}`;
     this.drops[key] = (this.drops[key] || 0) + 1;
+  }
+
+  /**
+   * Records a sustained >2MB (10s) slow-consumer termination (`4408`, NFR-58.4).
+   */
+  recordSlowConsumerTermination() {
+    this.slowConsumerTerminations += 1;
+  }
+
+  /**
+   * Records a superseded Class 3 awareness frame coalesced by the 10–15 Hz cap (NFR-58.3).
+   */
+  recordAwarenessCoalesced() {
+    this.awarenessCoalesced += 1;
+  }
+
+  /**
+   * Records a Class 2 flow-control watermark pause event (NFR-58.3).
+   */
+  recordFlowControlPause() {
+    this.flowControlPauses += 1;
+  }
+
+  /**
+   * Records a cold snapshot pre-compression outcome (NFR-58.2).
+   *
+   * @param {'zstd'|'gzip'|'none'} algorithm
+   * @param {number} rawBytes
+   * @param {number} storedBytes
+   */
+  recordSnapshotCompression(algorithm, rawBytes, storedBytes) {
+    const alg = algorithm === 'zstd' || algorithm === 'gzip' ? algorithm : 'none';
+    this.snapshotCompressions[alg] += 1;
+    if (Number.isFinite(rawBytes) && rawBytes > 0) this.snapshotRawBytesTotal += rawBytes;
+    if (Number.isFinite(storedBytes) && storedBytes > 0) this.snapshotStoredBytesTotal += storedBytes;
   }
 
   /**
@@ -249,6 +292,20 @@ class WireTelemetry {
       },
       channels: channelSummary,
       drops: dropsSummary,
+      backpressure: {
+        slowConsumerTerminations: this.slowConsumerTerminations,
+        awarenessCoalesced: this.awarenessCoalesced,
+        flowControlPauses: this.flowControlPauses,
+      },
+      snapshots: {
+        compressions: { ...this.snapshotCompressions },
+        rawBytesTotal: this.snapshotRawBytesTotal,
+        storedBytesTotal: this.snapshotStoredBytesTotal,
+        avgCompressionRatio:
+          this.snapshotStoredBytesTotal > 0
+            ? Number((this.snapshotRawBytesTotal / this.snapshotStoredBytesTotal).toFixed(3))
+            : 1,
+      },
     };
   }
 
@@ -295,6 +352,24 @@ class WireTelemetry {
       const [channel, reason] = key.split('|');
       lines.push(`collab_wire_frames_dropped_total{channel="${channel}",reason="${reason}"} ${count}`);
     }
+
+    lines.push('# HELP collab_wire_slow_consumer_terminations_total Total sockets closed with 4408 after >2MB buffer for 10s');
+    lines.push('# TYPE collab_wire_slow_consumer_terminations_total counter');
+    lines.push(`collab_wire_slow_consumer_terminations_total ${this.slowConsumerTerminations}`);
+
+    lines.push('# HELP collab_wire_awareness_coalesced_total Total Class 3 awareness frames coalesced by the 10-15 Hz cap');
+    lines.push('# TYPE collab_wire_awareness_coalesced_total counter');
+    lines.push(`collab_wire_awareness_coalesced_total ${this.awarenessCoalesced}`);
+
+    lines.push('# HELP collab_wire_flow_control_pauses_total Total Class 2 flow-control watermark/credit pause events');
+    lines.push('# TYPE collab_wire_flow_control_pauses_total counter');
+    lines.push(`collab_wire_flow_control_pauses_total ${this.flowControlPauses}`);
+
+    lines.push('# HELP collab_snapshot_compressions_total Total cold snapshots processed by compression algorithm');
+    lines.push('# TYPE collab_snapshot_compressions_total counter');
+    lines.push(`collab_snapshot_compressions_total{algorithm="zstd"} ${this.snapshotCompressions.zstd}`);
+    lines.push(`collab_snapshot_compressions_total{algorithm="gzip"} ${this.snapshotCompressions.gzip}`);
+    lines.push(`collab_snapshot_compressions_total{algorithm="none"} ${this.snapshotCompressions.none}`);
 
     return lines.join('\n') + '\n';
   }

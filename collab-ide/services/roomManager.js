@@ -51,6 +51,15 @@ const {
   sendFramed,
   defaultWireTelemetry,
 } = require('../modules/websocket-relay/wireProtocol');
+const {
+  SocketBackpressureGuard,
+  AwarenessRateLimiter,
+  resolveBackpressureConfig,
+} = require('../modules/websocket-relay/backpressureGuard');
+const {
+  compressSnapshotIfLarge,
+  decompressSnapshot,
+} = require('./snapshotCompression');
 
 // Maximum payload size per WebSocket frame (512KB) to prevent memory allocation spikes
 const MAX_WS_FRAME_BYTES = 512 * 1024;
@@ -98,7 +107,11 @@ async function saveRoomStateToDB(roomUuid, ydoc) {
     });
 
     const ydocStateUpdate = Y.encodeStateAsUpdate(ydoc);
-    const ydocStateBuffer = Buffer.from(ydocStateUpdate);
+    // NFR-58.2: Pre-compress cold snapshots > 64KB once with native Zstd at storage time
+    const compressed = compressSnapshotIfLarge(ydocStateUpdate, {
+      telemetry: defaultWireTelemetry,
+    });
+    const ydocStateBuffer = compressed.buffer;
 
     await Room.updateOne(
       { uuid: roomUuid },
@@ -110,7 +123,12 @@ async function saveRoomStateToDB(roomUuid, ydoc) {
         },
       }
     );
-    logger.info('Persisted room state to MongoDB', { roomId: roomUuid });
+    logger.info('Persisted room state to MongoDB', {
+      roomId: roomUuid,
+      snapshotAlgorithm: compressed.algorithm,
+      rawBytes: compressed.rawBytes,
+      storedBytes: compressed.storedBytes,
+    });
   } catch (err) {
     logger.error('Error saving room state to DB: ' + err.message, { roomId: roomUuid });
   }
@@ -167,6 +185,14 @@ class RoomSession {
 
     // Per-client rate limit tracking (WeakMap ensures automatic GC on client disconnect)
     this.clientRateMap = new WeakMap();
+
+    // NFR-58.3 & NFR-58.4: 10-15 Hz Class 3 awareness coalescer & socket backpressure guard
+    const bpConfig = options.backpressureConfig || resolveBackpressureConfig();
+    this.backpressureGuard = options.backpressureGuard || null;
+    this.awarenessLimiter = new AwarenessRateLimiter({
+      maxHz: bpConfig.awarenessMaxHz,
+      telemetry: defaultWireTelemetry,
+    });
 
     // Auto-save on document modification
     this.ydoc.on('update', () => {
@@ -297,6 +323,17 @@ class RoomSession {
     ws.isAlive = true;
 
     this.clients.add(ws);
+    if (this.backpressureGuard && typeof this.backpressureGuard.track === 'function') {
+      this.backpressureGuard.track(ws, {
+        onTerminate: (slowWs) => {
+          logger.warn('Terminated slow consumer socket (4408)', {
+            roomId: this.roomUuid,
+            userId: slowWs.userId,
+          });
+          this.removeClient(slowWs);
+        },
+      });
+    }
     this.touchActivity();
   }
 
@@ -308,6 +345,12 @@ class RoomSession {
    */
   removeClient(ws) {
     this.clients.delete(ws);
+    if (this.awarenessLimiter) {
+      this.awarenessLimiter.clearSender(ws);
+    }
+    if (this.backpressureGuard && typeof this.backpressureGuard.untrack === 'function') {
+      this.backpressureGuard.untrack(ws);
+    }
     this.touchActivity();
     return this.getConnectionCount();
   }
@@ -399,6 +442,7 @@ class RoomSession {
             preEncodedFrame: preEncodedV3,
             telemetry: defaultWireTelemetry,
             config: wireCfg,
+            backpressureGuard: this.backpressureGuard,
           });
         } else {
           this.safeSend(client, data, isBinary);
@@ -433,6 +477,7 @@ class RoomSession {
           preEncodedFrame: preEncoded,
           telemetry,
           config: wireCfg,
+          backpressureGuard: options.backpressureGuard !== undefined ? options.backpressureGuard : this.backpressureGuard,
         });
       } else if (canBridgeToLegacy) {
         this.safeSend(client, payload, true);
@@ -855,10 +900,20 @@ class RoomSession {
       return;
     }
 
-    // ── Channel 0x02: Droppable (> 64KB) Binary Awareness ────────────────────
+    // ── Channel 0x02: Droppable (> 64KB) & 10-15 Hz Coalesced Binary Awareness ─
     if (decoded.channelId === CHANNELS.AWARENESS) {
       if (decoded.payloadLen === 0) return;
-      this.relayWire(ws, CHANNELS.AWARENESS, decoded.streamId, decoded.payload, { config: wireCfg });
+      const awareCopy = Buffer.from(decoded.payload);
+      const targetStreamId = decoded.streamId;
+      if (this.awarenessLimiter) {
+        this.awarenessLimiter.submit(ws, awareCopy, (latestPayload) => {
+          if (!this.isDestroyed) {
+            this.relayWire(ws, CHANNELS.AWARENESS, targetStreamId, latestPayload, { config: wireCfg });
+          }
+        });
+      } else {
+        this.relayWire(ws, CHANNELS.AWARENESS, targetStreamId, awareCopy, { config: wireCfg });
+      }
       return;
     }
 
@@ -976,7 +1031,13 @@ class RoomSession {
     }
 
     // Close any remaining sockets in this room
+    if (this.awarenessLimiter) {
+      this.awarenessLimiter.destroy();
+    }
     for (const client of this.clients) {
+      if (this.backpressureGuard && typeof this.backpressureGuard.untrack === 'function') {
+        this.backpressureGuard.untrack(client);
+      }
       try {
         client.close(1001, 'Room session ended.');
       } catch (e) {
@@ -1018,6 +1079,13 @@ class RoomManager {
     // NFR-53: Horizontal Scaling Readiness
     this.nodeId = options.nodeId || process.env.NODE_ID || 'node_' + Math.random().toString(36).substring(2, 9);
     this.pubsubAdapter = options.pubsubAdapter || null;
+
+    // NFR-58.4: Shared per-pod socket backpressure watchdog (64KB Class 3 drop + 2MB/10s 4408 terminator)
+    this.backpressureConfig = options.backpressureConfig || resolveBackpressureConfig();
+    this.backpressureGuard = options.backpressureGuard || new SocketBackpressureGuard({
+      config: this.backpressureConfig,
+      telemetry: defaultWireTelemetry,
+    });
 
     // NFR-37: Memory-Efficient Yjs Document Management
     // Sweep for inactive rooms (no connected clients for > 30 mins)
@@ -1083,8 +1151,10 @@ class RoomManager {
     if (room) {
       if (room.ydocState) {
         try {
-          // room.ydocState is a Node.js Buffer (which extends Uint8Array)
-          Y.applyUpdate(ydoc, room.ydocState);
+          // NFR-58.2: Transparently decompress Zstd/Gzip pre-compressed cold snapshots (>64KB)
+          // while remaining 100% backward compatible with uncompressed Phase 1 Yjs state Buffers
+          const { buffer: rawState } = decompressSnapshot(room.ydocState);
+          Y.applyUpdate(ydoc, rawState);
         } catch (err) {
           logger.error('Failed to apply ydocState snapshot: ' + err.message, { roomId: roomUuid });
         }
@@ -1121,6 +1191,8 @@ class RoomManager {
     session = new RoomSession(roomUuid, ydoc, {
       pubsubAdapter: this.pubsubAdapter,
       nodeId: this.nodeId,
+      backpressureGuard: this.backpressureGuard,
+      backpressureConfig: this.backpressureConfig,
     });
     this.rooms.set(roomUuid, session);
     return session;

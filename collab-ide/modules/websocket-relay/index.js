@@ -26,6 +26,8 @@ const defaultRoomManager = require('../../services/roomManager');
 const authGuard = require('./authGuard');
 const wireProtocol = require('./wireProtocol');
 const wireTelemetry = require('./wireTelemetry');
+const backpressureGuard = require('./backpressureGuard');
+const snapshotCompression = require('../../services/snapshotCompression');
 const {
   authenticateUpgradeRequest,
   selectSafeWebSocketProtocol,
@@ -454,15 +456,21 @@ function initWebSocketRelay(options = {}) {
       ws.role = null;
 
       try {
-        ws.send(
-          JSON.stringify({
-            type: 'error',
-            code: 'ROOM_CAPACITY_EXCEEDED',
-            message: errorMsg,
-            limit: maxLimit,
-            current: currentRoomConnections,
-          })
-        );
+        const capacityPayload = {
+          type: 'error',
+          code: 'ROOM_CAPACITY_EXCEEDED',
+          message: errorMsg,
+          limit: maxLimit,
+          current: currentRoomConnections,
+        };
+        if (req.ticketMeta && req.ticketMeta.wireMode === 'v3') {
+          sendFramed(ws, CHANNELS.CONTROL, 0, JSON.stringify(capacityPayload), {
+            telemetry,
+            config: wireConfig,
+          });
+        } else {
+          ws.send(JSON.stringify(capacityPayload));
+        }
       } catch (err) {
         // Socket already closed
       }
@@ -590,6 +598,8 @@ function initWebSocketRelay(options = {}) {
     wireTelemetry: telemetry,
     wireConfig,
     perMessageDeflate,
+    backpressureGuard,
+    snapshotCompression,
     getMaxWsPerRoom: resolveMaxWs,
     createSyncStep1Message,
     touchRoomActivity: (uuid) => touchRoomActivity(uuid, { Room: RoomModel, logger: log, skipDbActivityTouch }),
@@ -625,6 +635,8 @@ module.exports = {
   authGuard,
   wireProtocol,
   wireTelemetry,
+  backpressureGuard,
+  snapshotCompression,
   getMaxWsPerRoom,
   createSyncStep1Message,
   touchRoomActivity,

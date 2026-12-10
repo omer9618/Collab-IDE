@@ -739,8 +739,26 @@ function sendFramed(ws, channelId, streamId, payload, options = {}) {
 
   const buffered = typeof ws.bufferedAmount === 'number' ? ws.bufferedAmount : 0;
 
-  // Class 3 (Droppable): shed awareness / adaptive screencast frames when slow consumer > 64KB
-  if (meta.priority === PRIORITY.DROPPABLE && buffered > cfg.dropThresholdBytes) {
+  // Optional NFR-58.4 SocketBackpressureGuard integration (enforces 64KB drop + 10s >2MB -> 4408)
+  if (options.backpressureGuard && typeof options.backpressureGuard.evaluate === 'function') {
+    const verdict = options.backpressureGuard.evaluate(ws, meta.priority, options.nowMs);
+    if (verdict.action === 'terminate') {
+      if (telemetry) telemetry.recordDrop(meta.name, 'backpressure');
+      return {
+        sent: false,
+        dropped: true,
+        paused: true,
+        terminated: true,
+        code: verdict.code || 4408,
+        reason: 'slow_consumer',
+      };
+    }
+    if (verdict.action === 'drop') {
+      if (telemetry) telemetry.recordDrop(meta.name, 'backpressure');
+      return { sent: false, dropped: true, paused: true, reason: verdict.reason || 'backpressure' };
+    }
+  } else if (meta.priority === PRIORITY.DROPPABLE && buffered > cfg.dropThresholdBytes) {
+    // Class 3 (Droppable): shed awareness / adaptive screencast frames when slow consumer > 64KB
     if (telemetry) telemetry.recordDrop(meta.name, 'backpressure');
     return { sent: false, dropped: true, paused: true, reason: 'backpressure' };
   }
@@ -750,8 +768,8 @@ function sendFramed(ws, channelId, streamId, payload, options = {}) {
     ? options.preEncodedFrame
     : encodeFrame(channelId, streamId, payload, options);
 
-  // Circuit-breaker check for extreme dead-socket accumulation
-  if (buffered + wireFrame.byteLength > cfg.killThresholdBytes && meta.priority !== PRIORITY.GUARANTEED) {
+  // Circuit-breaker check for non-guaranteed frames when no sustained-window guard is supplied
+  if (!options.backpressureGuard && buffered + wireFrame.byteLength > cfg.killThresholdBytes && meta.priority !== PRIORITY.GUARANTEED) {
     if (telemetry) telemetry.recordDrop(meta.name, 'backpressure');
     return { sent: false, dropped: true, paused: true, reason: 'kill_threshold_exceeded' };
   }

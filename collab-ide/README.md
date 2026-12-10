@@ -64,4 +64,12 @@ All `/ws/v3` (Realtime Sync Tunnel) and `/sandbox/v3` (Workspace Compute Tunnel)
 - **Observability:** `GET /metrics` exports Prometheus 0.0.4 counters and the `collab_sync_roundtrip_latency_ms` histogram; `GET /health` includes live `wireProtocol` diagnostics.
 - **Verification Suites:** `node collab-ide/test/test_arch01_binary_wire_protocol.js` and `node frontend/test/test_arch01_wire_protocol_client.js`.
 
+## Phase 2 Architecture — Native Binary Yjs, Zero-Deflate & 3-Tier Backpressure (`NFR-58`)
+
+- **100% Pure Binary Typing Hot Path (`NFR-58.1`):** `WorkspaceView` connects via `createV3BinaryYjsWebSocketClass` to `/ws/v3?roomId=<uuid>`, transmitting all Yjs updates and awareness as binary `opcode 0x2` frames with zero JSON serialization on the typing hot path.
+- **Zero-Deflate & Zstd Cold Snapshots (`NFR-58.2`):** Realtime WebSockets enforce `perMessageDeflate: false`, while cold snapshots `> 64KB` are pre-compressed once at storage time using native Node.js Zstandard (`CSZ1` envelope in `collab-ide/services/snapshotCompression.js`, 64MB decompression bomb cap) and transparently hydrated on room load.
+- **3-Tier Priority, 10–15 Hz Awareness Cap & `4408 Slow Consumer` (`NFR-58.3`, `NFR-58.4`):** `collab-ide/modules/websocket-relay/backpressureGuard.js` enforces 10–15 Hz latest-state awareness coalescing, immediate Class 3 dropping when `bufferedAmount > 64KB`, Class 2 window-credit flow control (`256KB`), and automatic `4408 Slow Consumer` termination if `bufferedAmount > 2MB` continuously for 10s.
+- **Verification Suites:** `node collab-ide/test/test_nfr58_binary_yjs_backpressure.js` and `node frontend/test/test_nfr58_v3_binary_yjs_client.js`.
+
+
 
